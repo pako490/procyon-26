@@ -91,7 +91,7 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
 
                 <div className="modal-actions">
                     <button type="button" disabled={withdrawing} onClick={onClose}>
-                        Close
+                        Close Window
                     </button>
                     <button
                         type="button"

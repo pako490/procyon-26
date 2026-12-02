@@ -1,9 +1,52 @@
 import { Router } from "express";
-import { getDesignerId, requireDesigner, requireAuth } from "../middleware/auth.js";
+import {
+    getDesignerId,
+    requireDesigner,
+    requireDesignerOrEditor,
+    requireAuth,
+} from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
-// ensures every route needs a signed-in designer
+
+router.get("/view/:id", requireAuth, requireDesignerOrEditor, async (req, res) => {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid rubric ID" });
+    }
+
+    try {
+        const rubric = await prisma.rubric.findUnique({
+            where: { id },
+            include: {
+                sections: {
+                    include: {
+                        questions: {
+                            orderBy: { id: "asc" },
+                        },
+                    },
+                    orderBy: { id: "asc" },
+                },
+            },
+        });
+
+        if (!rubric) {
+            return res.status(404).json({ error: "Rubric not found" });
+        }
+
+        if (!rubric.publishDate) {
+            return res.status(403).json({ error: "Rubric has not been published" });
+        }
+
+        return res.status(200).json(rubric);
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ error: "Failed to retrieve rubric" });
+    }
+});
+
+// All remaining routes require a signed-in designer.
 router.use(requireAuth, requireDesigner);
 
 const rubricSectionHeadings = [
@@ -320,46 +363,6 @@ router.patch("/deprecate/:id", async(req, res) => {
 
     }
 })
-
-//================ View Published Rubric ================//
-router.get("/view/:id", async (req, res) => {
-    const id = Number(req.params.id);
-
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({ error: "Invalid rubric ID" });
-    }
-
-    try {
-        const rubric = await prisma.rubric.findUnique({
-            where: { id },
-            include: {
-                sections: {
-                    include: {
-                        questions: { 
-                            orderBy: { id: "asc" } 
-                        }
-                    },
-                    orderBy: { id: "asc" },
-                }
-            }
-        });
-
-        if (!rubric) {
-            return res.status(404).json({ error: "Rubric not found" });
-        }
-
-        // only allow viewing of published rubrics
-        if (!rubric.publishDate) {
-            return res.status(403).json({ error: "Rubric has not been published" });
-        }
-
-        return res.status(200).json(rubric);
-    } catch (error) {
-        console.error(error);
-        return res.status(500).json({error: "Failed to retrieve rubric"});
-    }
-});
-
 
 //================ Get All Rubrics (published and unpublished) ================//
 // includes that designer's rubrics and published rubrics (that all designers can see)
