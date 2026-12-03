@@ -84,6 +84,8 @@ model ReviewAssignment {
   id         Int      @id @default(autoincrement())
   paperId    Int
   reviewerId Int
+  deadline   DateTime?
+  complete   Boolean  @default(false)
   createdAt  DateTime @default(now())
 
   paper    Paper @relation(fields: [paperId], references: [id])
