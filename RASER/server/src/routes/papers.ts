@@ -230,7 +230,7 @@ router.post("/:id/reviewers", async (req, res) => {
             },
         });
 
-        // determine if this reviewer has already been assigned (meaning existingReviewer would be the current reviewer and be linked to this paper)
+        // determine if this reviewer has already been assigned to this paper (meaning existingReviewer would be the current reviewer and be linked to this paper)
         const existingAssignment = await prisma.reviewAssignment.findUnique({
             where: {
                 paperId_reviewerId: { paperId, reviewerId: reviewer.id },

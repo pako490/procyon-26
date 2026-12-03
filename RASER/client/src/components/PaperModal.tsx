@@ -28,7 +28,7 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
 
     const hasReviewers = reviewerCount > 0;
 
-    // Load assignments when this modal opens or switches to another paper
+    // refetch assignments when this modal opens or switches to another paper
     useEffect(() => {
         let active = true;
 
