@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import api from "../api/axios";
-// import ReviewerPanel from "./ReviewerPanel";
+import ReviewerPanel, { type ReviewerAssignment } from "./ReviewerPanel";
 
 export interface Paper {
     id: number;
@@ -21,8 +21,33 @@ interface PaperModalProps {
 function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
     const [withdrawing, setWithdrawing] = useState(false);
     const [error, setError] = useState("");
+    const [reviewers, setReviewers] = useState<ReviewerAssignment[]>([]);
+    const [reviewerCount, setReviewerCount] = useState(paper.reviewerCount);
+    const [loadingReviewers, setLoadingReviewers] = useState(true);
+    const [reviewersError, setReviewersError] = useState("");
 
-    const hasReviewers = paper.reviewerCount > 0;
+    const hasReviewers = reviewerCount > 0;
+
+    // refetch assignments when this modal opens or switches to another paper
+    useEffect(() => {
+        let active = true;
+
+        api.get<ReviewerAssignment[]>(`/papers/${paper.id}/reviewers`)
+            .then(({ data }) => {
+                if (!active) return;
+                setReviewers(data);
+                setReviewerCount(data.length);
+            })
+            .catch((reviewersFetchError) => {
+                console.error("Failed to load paper reviewers:", reviewersFetchError);
+                if (active) setReviewersError("Failed to load reviewers.");
+            })
+            .finally(() => {
+                if (active) setLoadingReviewers(false);
+            });
+
+        return () => { active = false; };
+    }, [paper.id]);
 
     // escape closes the popup, unless a withdraw is in flight
     useEffect(() => {
@@ -51,6 +76,19 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
         }
     }
 
+    // Update modal state in setReviewers after the request so the table changes without extra API call to refetch
+    async function handleAssignReviewer(input: { email: string; deadline: string }) {
+        const response = await api.post<ReviewerAssignment>(`/papers/${paper.id}/reviewers`, input);
+        setReviewers((current) => [...current, response.data]);
+        setReviewerCount((current) => current + 1);
+    }
+
+    async function handleUnassignReviewer(assignment: ReviewerAssignment) {
+        await api.delete(`/papers/${paper.id}/reviewers/${assignment.id}`);
+        setReviewers((current) => current.filter((reviewer) => reviewer.id !== assignment.id));
+        setReviewerCount((current) => current - 1);
+    }
+
     return (
         <div
             className="modal-backdrop"
@@ -73,9 +111,17 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
                 </p>
                 <p>Reviewers assigned: {paper.reviewerCount}</p>
 
-                {/* TODO(assign reviewer): load this paper's reviewers from the API and pass them in,
-                    and pass onAssign to enable the form. Refresh the paper afterwards so reviewerCount updates. */}
-                {/* <ReviewerPanel reviewers={[]} /> */}
+                {loadingReviewers
+                    ? <p className="modal-hint">Loading reviewers...</p>
+                    : reviewersError
+                        ? <p className="error-message" role="alert">{reviewersError}</p>
+                        : paper.status === "IN_REVIEW" && (
+                            <ReviewerPanel
+                                reviewers={reviewers}
+                                onAssign={handleAssignReviewer}
+                                onUnassign={handleUnassignReviewer}
+                            />
+                        )}
 
                 {hasReviewers && (
                     <p className="modal-hint">
@@ -91,11 +137,11 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
 
                 <div className="modal-actions">
                     <button type="button" disabled={withdrawing} onClick={onClose}>
-                        Close
+                        Close Window
                     </button>
                     <button
                         type="button"
-                        disabled={withdrawing || hasReviewers}
+                        disabled={withdrawing || loadingReviewers || hasReviewers}
                         onClick={() => void handleWithdraw()}
                     >
                         {withdrawing ? "Withdrawing..." : "Withdraw"}

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 
 interface RubricQuestion {
@@ -48,6 +48,8 @@ function formatPublishDate(value: string | null) {
 function ViewRubric() {
     const { rubricId } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
     const [rubric, setRubric] = useState<Rubric | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -83,7 +85,7 @@ function ViewRubric() {
     }, [rubricId]);
 
      function returnToRubrics() {
-        navigate("/your-rubrics");
+        navigate(returnTo ?? "/your-rubrics");
     }
 
     if (loading) {

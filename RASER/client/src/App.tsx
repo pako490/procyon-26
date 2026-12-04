@@ -9,7 +9,8 @@ import EditRubric from "./components/EditRubric";
 import ProtectedRoute from "./components/ProtectedRoute";
 import EditorLogin from "./pages/EditorLogin";
 import YourJournals from "./pages/YourJournals";
-import JournalDashboard from "./components/JournalDashboard";import ViewRubric from "./components/ViewRubric";
+import JournalDashboard from "./components/JournalDashboard";
+import ViewRubric from "./components/ViewRubric";
 
 import AuthRedirect from "./components/AuthRedirect";
 // import { useAuth0 } from "@auth0/auth0-react";
@@ -29,6 +30,9 @@ function App() {
         <Route element={<ProtectedRoute allowedRoles={["DESIGNER"]} />}>
           <Route path="/your-rubrics" element={<YourRubrics />} />
           <Route path="/your-rubrics/:rubricId/edit" element={<EditRubric />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allowedRoles={["DESIGNER", "EDITOR"]} />}>
           <Route path="/your-rubrics/:rubricId/view" element={<ViewRubric />} />
         </Route>
 

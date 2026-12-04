@@ -102,6 +102,225 @@ router.get("/issue/:issueId", async (req, res) => {
     }
 });
 
+// Get reviewers assigned to a paper
+router.get("/:id/reviewers", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const editorId = getEditorId(req);
+
+    if (!Number.isInteger(paperId) || paperId <= 0) {
+        res.status(400).json({ error: "Invalid paper ID" });
+        return;
+    }
+
+    // find the specific paper
+    try {
+        const paper = await prisma.paper.findUnique({
+            where: { id: paperId },
+            include: {
+                issue: {
+                    include: {
+                        journal: { select: { assignedEditorId: true } },
+                    },
+                },
+            },
+        });
+
+        if (!paper) {
+            res.status(404).json({ error: "Paper not found" });
+            return;
+        }
+        if (paper.issue.journal.assignedEditorId !== editorId) {
+            res.status(403).json({ error: "Only the assigned editor can view this paper" });
+            return;
+        }
+
+        // find all the reviewer assignments for that paper
+        const assignments = await prisma.reviewAssignment.findMany({
+            where: { paperId },
+            orderBy: { id: "asc" },
+            include: {
+                reviewer: { select: { name: true, email: true } },
+            },
+        });
+
+        res.status(200).json(assignments.map((assignment) => ({
+            id: assignment.id,
+            reviewerName: assignment.reviewer.name,
+            reviewerEmail: assignment.reviewer.email,
+            deadline: assignment.deadline,
+            complete: assignment.complete,
+        })));
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to get paper reviewers" });
+    }
+});
+
+// Assign a reviewer to a paper
+router.post("/:id/reviewers", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const editorId = getEditorId(req);
+    const { email, deadline } = req.body;
+
+    if (!Number.isInteger(paperId) || paperId <= 0) {
+        res.status(400).json({ error: "Invalid paper ID" });
+        return;
+    }
+
+    if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        res.status(400).json({ error: "A valid reviewer email is required" });
+        return;
+    }
+
+    const parsedDeadline = typeof deadline === "string" && /^\d{4}-\d{2}-\d{2}$/.test(deadline)
+        ? new Date(`${deadline}T00:00:00.000Z`)
+        : null;
+    if (
+        !parsedDeadline ||
+        Number.isNaN(parsedDeadline.getTime()) ||
+        parsedDeadline.toISOString().slice(0, 10) !== deadline
+    ) {
+        res.status(400).json({ error: "A valid review deadline is required" });
+        return;
+    }
+
+    try {
+        // find the paper
+        const paper = await prisma.paper.findUnique({
+            where: { id: paperId },
+            include: {
+                issue: {
+                    include: {
+                        journal: { select: { assignedEditorId: true } },
+                    },
+                },
+            },
+        });
+
+        if (!paper) {
+            res.status(404).json({ error: "Paper not found" });
+            return;
+        }
+        if (paper.issue.journal.assignedEditorId !== editorId) {
+            res.status(403).json({ error: "Only the assigned editor can assign reviewers to this paper" });
+            return;
+        }
+        if (paper.status !== "IN_REVIEW") {
+            res.status(409).json({ error: "Cannot assign reviewers to a withdrawn paper" });
+            return;
+        }
+
+        const trimmedEmail = email.trim().toLowerCase();
+        // see if this reviewer already exists
+        const existingReviewer = await prisma.user.findFirst({
+            where: { email: { equals: trimmedEmail, mode: "insensitive" } },
+        });
+
+        if (existingReviewer && existingReviewer.role !== "REVIEWER") {
+            res.status(409).json({ error: "This email belongs to a user who is not a reviewer" });
+            return;
+        }
+
+        // the reviewer either already exists or we have to create a new one
+        const reviewer = existingReviewer ?? await prisma.user.create({
+            data: {
+                name: trimmedEmail,
+                email: trimmedEmail,
+                role: "REVIEWER",
+            },
+        });
+
+        // determine if this reviewer has already been assigned to this paper (meaning existingReviewer would be the current reviewer and be linked to this paper)
+        const existingAssignment = await prisma.reviewAssignment.findUnique({
+            where: {
+                paperId_reviewerId: { paperId, reviewerId: reviewer.id },
+            },
+        });
+        if (existingAssignment) {
+            res.status(409).json({ error: "This reviewer is already assigned to the paper" });
+            return;
+        }
+
+        // else, create new assignment
+        const assignment = await prisma.reviewAssignment.create({
+            data: {
+                paperId,
+                reviewerId: reviewer.id,
+                deadline: parsedDeadline,
+            },
+            include: {
+                reviewer: { select: { name: true, email: true } },
+            },
+        });
+
+        res.status(201).json({
+            id: assignment.id,
+            reviewerName: assignment.reviewer.name,
+            reviewerEmail: assignment.reviewer.email,
+            deadline: assignment.deadline,
+            complete: assignment.complete,
+        });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to assign reviewer" });
+    }
+});
+
+// Unassign a reviewer from a paper
+router.delete("/:id/reviewers/:assignmentId", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const assignmentId = Number(req.params.assignmentId);
+    const editorId = getEditorId(req);
+
+    if (!Number.isInteger(paperId) || paperId <= 0) {
+        res.status(400).json({ error: "Invalid paper ID" });
+        return;
+    }
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+        res.status(400).json({ error: "Invalid reviewer assignment ID" });
+        return;
+    }
+
+    try {
+        // find paper
+        const paper = await prisma.paper.findUnique({
+            where: { id: paperId },
+            include: {
+                issue: {
+                    include: {
+                        journal: { select: { assignedEditorId: true } },
+                    },
+                },
+            },
+        });
+
+        if (!paper) {
+            res.status(404).json({ error: "Paper not found" });
+            return;
+        }
+        if (paper.issue.journal.assignedEditorId !== editorId) {
+            res.status(403).json({ error: "Only the assigned editor can unassign reviewers from this paper" });
+            return;
+        }
+
+        // for whoever implements reviews: also delete this reviewer's review?
+
+        // delete the assignments for this paper and reviewer
+        const result = await prisma.reviewAssignment.deleteMany({
+            where: { id: assignmentId, paperId },
+        });
+        if (result.count === 0) {
+            res.status(404).json({ error: "Reviewer assignment not found" });
+            return;
+        }
+
+        res.status(204).send();
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to unassign reviewer" });
+    }
+});
+
 // Withdraw a paper from review (only allowed while no reviewers are assigned)
 router.post("/:id/withdraw", async (req, res) => {
     const paperId = Number(req.params.id);

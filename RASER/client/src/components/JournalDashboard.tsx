@@ -391,10 +391,21 @@ function JournalDashboard() {
                                     {rubrics.map((rubric) => (
                                         <tr key={rubric.id}>
                                             <td>{rubric.title}</td>
-                                            <td>Published</td>
+                                            <td>{rubric.assignedToJournal? (
+                                                <span> Assigned </span>) : (<span> Unassigned</span>)}</td>
                                             <td>
-                                                {rubric.assignedToJournal && view === "published" ? (
-                                                    <button
+                                                <button
+                                                    type="button"
+                                                    onClick={() => navigate(
+                                                        `/your-rubrics/${rubric.id}/view`,
+                                                        { state: { returnTo: `/your-journals/${journalId}/dashboard` } },
+                                                    )}
+                                                    className="action-button"
+                                                >
+                                                    View Rubric
+                                                </button>
+                                                {rubric.assignedToJournal ? (
+                                                     <button
                                                         type="button"
                                                         onClick={() => void handleUnassign(rubric.id)}
                                                         className="action-button"
@@ -402,8 +413,6 @@ function JournalDashboard() {
                                                     >
                                                         {updatingAssignmentId === rubric.id ? "Unassigning..." : "Unassign"}
                                                     </button>
-                                                ) : rubric.assignedToJournal ? (
-                                                    <span>Assigned</span>
                                                 ) : (
                                                     <button
                                                         type="button"
