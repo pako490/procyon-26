@@ -1,0 +1,3 @@
+ALTER TABLE "ReviewAssignment"
+ADD COLUMN "deadline" TIMESTAMP(3),
+ADD COLUMN "complete" BOOLEAN NOT NULL DEFAULT false;
