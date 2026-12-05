@@ -141,6 +141,31 @@ export const requireDesignerOrEditor: RequestHandler = async (req, res, next) =>
     }
 };
 
+export const requireDesignerOrEditor: RequestHandler = async (req, res, next) => {
+    const auth0Id = req.auth?.payload.sub;
+    if (typeof auth0Id !== "string") {
+        res.status(401).json({ error: "Invalid Auth0 identity" });
+        return;
+    }
+
+    try {
+        const user = await prisma.user.findUnique({
+            where: { auth0Id },
+            select: { role: true },
+        });
+
+        if (!user || (user.role !== "DESIGNER" && user.role !== "EDITOR")) {
+            res.status(403).json({ error: "Designer or editor access required" });
+            return;
+        }
+
+        next();
+    } catch (error) {
+        console.error("Failed to verify rubric-view access:", error);
+        res.status(500).json({ error: "Failed to verify rubric-view access" });
+    }
+};
+
 export function getDesignerId(req: Request): number {
     // fail if a route tries to read the ID without requireDesigner
     if (typeof req.raserDesignerId !== "number") {
