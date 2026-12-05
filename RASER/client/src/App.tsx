@@ -12,6 +12,7 @@ import YourJournals from "./pages/YourJournals";
 import JournalDashboard from "./components/JournalDashboard";import ViewRubric from "./components/ViewRubric";
 
 import AuthRedirect from "./components/AuthRedirect";
+import Logout from "./pages/Logout";
 // import { useAuth0 } from "@auth0/auth0-react";
 
 function App() {
@@ -43,6 +44,8 @@ function App() {
 
         {/* Default Route */}
         <Route path="*" element={<Navigate to="/" replace />} />
+
+        <Route path="/logout" element={<Logout />} />
       </Routes>
   );
 }

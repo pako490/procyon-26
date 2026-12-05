@@ -11,6 +11,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
+import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 
 interface RaserStackProps extends cdk.StackProps {
   vpcId: string;
@@ -67,7 +68,16 @@ export class RaserStack extends cdk.Stack {
       this, 
       "Auth0IssuerBaseUrlSecret",
       props.auth0IssuerBaseUrlSecretName,
-    )
+    );
+    const authorizer = new HttpJwtAuthorizer(
+      "Auth0Authorizer",
+      auth0IssuerBaseUrlSecret.secretValue.unsafeUnwrap(),
+      {
+          jwtAudience: [
+              auth0AudienceSecret.secretValue.unsafeUnwrap(),
+          ],
+      }
+    );
     const apiFunction = new nodejs.NodejsFunction(this, "ApiFunction", {
       entry: path.resolve(__dirname, "../../server/src/lambda.ts"),
       handler: "handler",
@@ -107,13 +117,18 @@ export class RaserStack extends cdk.Stack {
             return [];
           },
       
-          afterBundling(_inputDir, outputDir) {
+          // afterBundling(_inputDir, outputDir) {
+          //   return [
+          //     `if not exist "${outputDir}\\certs" mkdir "${outputDir}\\certs"`,
+          //     `copy /Y "${path.resolve(
+          //       __dirname,
+          //       "../../server/certs/us-east-2-bundle.pem",
+          //     )}" "${outputDir}\\certs\\us-east-2-bundle.pem"`,
+          //   ];
+          afterBundling(inputDir, outputDir) {
             return [
-              `if not exist "${outputDir}\\certs" mkdir "${outputDir}\\certs"`,
-              `copy /Y "${path.resolve(
-                __dirname,
-                "../../server/certs/us-east-2-bundle.pem",
-              )}" "${outputDir}\\certs\\us-east-2-bundle.pem"`,
+                `mkdir -p "${outputDir}/certs"`,
+                `cp -R "${inputDir}/certs/." "${outputDir}/certs/"`,
             ];
           },
         },
@@ -129,12 +144,20 @@ export class RaserStack extends cdk.Stack {
       path: "/",
       methods: [apigateway.HttpMethod.ANY],
       integration,
+      authorizer
     });
     api.addRoutes({
       path: "/{proxy+}",
       methods: [apigateway.HttpMethod.ANY],
       integration,
+      authorizer
     });
+    api.addRoutes({
+      path: "/api/debug/auth",
+      methods: [apigateway.HttpMethod.GET],
+      integration,
+      authorizer
+  });
 
     const websiteBucket = new s3.Bucket(this, "WebsiteBucket", {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,

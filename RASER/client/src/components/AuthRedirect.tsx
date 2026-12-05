@@ -1,41 +1,62 @@
-
 import { Navigate } from "react-router-dom";
 import { useCurrentUser } from "../hooks/useCurrentUser";
 
-function AuthRedirect() {
+export default function AuthRedirect() {
     const {
-        role,
         isAuthenticated,
-        isLoading,
+        authLoading,
+        loadingUser,
+        isSynced,
+        role,
         error,
-    } = useCurrentUser();
+    } = useCurrentUser(true);
 
-    if (isLoading) {
-        return <div>Loading...</div>;
+    console.log("[AUTH REDIRECT]", {
+        isAuthenticated,
+        authLoading,
+        loadingUser,
+        isSynced,
+        role,
+        error,
+    });
+
+    // 1. Wait for Auth0 to initialize
+    if (authLoading) {
+        return <div>Authenticating...</div>;
     }
 
+    // 2. Confirm the user is authenticated
     if (!isAuthenticated) {
         return <Navigate to="/" replace />;
     }
 
+    // 3. Check for database synchronization errors
     if (error) {
-        return <div>Error: {error}</div>;
+        return <div>User synchronization failed: {error}</div>;
     }
 
-    //now it directs to the striaght to the "your" pages instead of back to login, thanks Christine for catching that 
+    // 4. Wait for the database user
+    if (loadingUser || !isSynced) {
+        return <div>Retrieving user information...</div>;
+    }
+
+    // 5. Only check the role after synchronization
+    if (!role) {
+        return <div>User role cannot be found.</div>;
+    }
+
+    // 6. Redirect based on role
     switch (role) {
         case "DESIGNER":
-        return <Navigate to="/your-rubrics" replace />;
+            return <Navigate to="/your-rubrics" replace />;
 
         case "EDITOR":
-        return <Navigate to="/your-journals" replace />;
+            return <Navigate to="/your-journals" replace />;
 
         case "REVIEWER":
-        return <div>Reviewer dashboard not implemented yet.</div>;
+            return <div>Reviewer dashboard</div>;
 
         default:
-        return <div>User role not found.</div>;
+            return <div>Invalid user role.</div>;
     }
 }
-
-export default AuthRedirect;
