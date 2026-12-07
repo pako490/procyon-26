@@ -68,6 +68,13 @@ async function main() {
         name: "the editor",
         role: "EDITOR" as const
     },
+
+    {
+        email: "reviewer@raser.com",
+        name: "reviewer",
+        role: "REVIEWER" as const
+    }
+
     
     ];    
 

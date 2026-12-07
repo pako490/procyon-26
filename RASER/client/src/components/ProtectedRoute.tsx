@@ -1,57 +1,73 @@
-
 import { Navigate, Outlet } from "react-router-dom";
-import {
-  useCurrentUser,
-  type UserRole,
-} from "../hooks/useCurrentUser";
+import { useUser } from "../hooks/useUser";
+import type { UserRole } from "../hooks/useCurrentUser";
 
 interface ProtectedRouteProps {
-  allowedRoles?: UserRole[];
+    allowedRoles?: UserRole[];
 }
 
 function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
-  const {
-    role,
-    isAuthenticated,
-    isLoading,
-    error,
-  } = useCurrentUser();
+    const {
+        role,
+        isAuthenticated,
+        authLoading,
+        loadingUser,
+        isSynced,
+        error,
+        syncUser,
+    } = useUser();
 
-  // Wait for Auth0 authentication and database synchronization
-  if (isLoading) {
-    return <div>Loading...</div>;
-  }
+    // Wait for Auth0 to finish initializing
+    if (authLoading) {
+        return <div>Authenticating...</div>;
+    }
 
-  // Redirect unauthenticated users to the homepage
-  if (!isAuthenticated) {
-    return <Navigate to="/" replace />;
-  }
+    // Redirect unauthenticated users
+    if (!isAuthenticated) {
+        return <Navigate to="/" replace />;
+    }
 
-  // Handle errors retrieving user information
-  if (error) {
-    return <div>Error: {error}</div>;
-  }
+    // Handle database synchronization errors
+    if (error) {
+        return (
+            <div>
+                <p>Error retrieving user information: {error}</p>
 
-  // Ensure the authenticated user has an associated database role
-  if (!role) {
-    return <div>User role not found.</div>;
-  }
+                <button
+                    onClick={() => void syncUser()}
+                    disabled={loadingUser}
+                >
+                    {loadingUser ? "Synchronizing..." : "Retry"}
+                </button>
+            </div>
+        );
+    }
 
-  // Check if the user's role is allowed to access these routes
-  if (allowedRoles && !allowedRoles.includes(role)) {
-    return <Navigate to="/auth-redirect" replace />;
-  }
+    // Wait for database synchronization
+    if (loadingUser || !isSynced) {
+        return <div>Retrieving user information...</div>;
+    }
 
-  // Render the matching nested route after authorization
-  //
-  // Outlet allows multiple routes to share the same ProtectedRoute.
-  // This avoids individually wrapping each page and centralizes
-  // authentication for groups of routes.
-  //
-  // For RASER, Designer and Editor routes can each share
-  // a single ProtectedRoute with their respective role requirements.
+    // Ensure the user has a database role
+    if (!role) {
+        return <div>User role not found.</div>;
+    }
 
-  return <Outlet />;
+    // Verify the user's role is allowed
+    if (allowedRoles && !allowedRoles.includes(role)) {
+        return (
+            <div>
+                <h2>Access Denied</h2>
+                <p>You do not have permission to access this page.</p>
+
+                <p>Current role: {role}</p>
+                <p>Required roles: {allowedRoles.join(", ")}</p>
+            </div>
+        );
+    }
+
+    // Render the authorized route
+    return <Outlet />;
 }
 
 export default ProtectedRoute;

@@ -7,6 +7,7 @@ import { BrowserRouter, useNavigate } from "react-router-dom";
 
 import App from './App.tsx'
 import { ApiTokenProvider } from "./auth/ApiTokenProvider";
+import { UserProvider } from './context/UserContext.tsx';
 
 function Auth0ProviderWithRouter({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -36,7 +37,9 @@ createRoot(document.getElementById('root')!).render(
     {/* Auth0ProviderWithRouter must be nested in BrowserRouter to be able to use navigate above */}
       <Auth0ProviderWithRouter>
         <ApiTokenProvider>
-          <App />
+          <UserProvider>
+            <App />
+          </UserProvider>
         </ApiTokenProvider>
       </Auth0ProviderWithRouter>
     </BrowserRouter>

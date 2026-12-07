@@ -4,7 +4,7 @@ import api from "../api/axios";
 
 // used to pass bearer tokens with each API request instead of repeating code for each API request
 export function ApiTokenProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
   const isAuthenticatedRef = useRef(isAuthenticated);
   const [interceptorReady, setInterceptorReady] = useState(false);
 
@@ -30,5 +30,10 @@ export function ApiTokenProvider({ children }: { children: ReactNode }) {
     };
   }, [getAccessTokenSilently]);
 
-  return interceptorReady ? children : null;
+  // waits until Auth0 and interceptor are ready
+  if (authLoading || !interceptorReady){
+    return <div>Loading . . .</div>;
+  }
+
+  return children;
 }

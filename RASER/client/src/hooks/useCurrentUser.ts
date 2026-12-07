@@ -1,105 +1,136 @@
-
 import { useAuth0 } from "@auth0/auth0-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import api from "../api/axios";
 
 export type UserRole = "DESIGNER" | "EDITOR" | "REVIEWER";
 
 export type DatabaseUser = {
     id: number;
     email: string;
-    name: string | null;
     role: UserRole;
     auth0Id: string;
 };
 
-export function useCurrentUser() {
+export function useCurrentUser(autoSync = false) {
     const {
         user,
         isAuthenticated,
         isLoading: authLoading,
-        getAccessTokenSilently,
     } = useAuth0();
 
-    const [dbUser, setDbUser] = useState<DatabaseUser | null>(null);
-    const [loadingUser, setLoadingUser] = useState(true);
+    const [dbUser, setDbUser] =
+        useState<DatabaseUser | null>(null);
+
+    const [loadingUser, setLoadingUser] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        let active = true;
-
-        async function syncUser() {
-        setDbUser(null);
-        setError(null);
-
-        // Wait until Auth0 finishes checking authentication
-        if (authLoading) return;
-
-        // No authenticated user
-        if (!isAuthenticated || !user?.sub) {
-            setLoadingUser(false);
+    const syncUser = useCallback(async () => {
+        // Wait for Auth0 to authenticate the user
+        if (authLoading || !isAuthenticated || !user?.sub) {
             return;
         }
 
         setLoadingUser(true);
+        setError(null);
 
         try {
-            // Retrieve Auth0 access token
-            const token = await getAccessTokenSilently();
+            console.log("[SYNC] Synchronizing database user");
 
-            // Synchronize Auth0 user with PostgreSQL
-            const apiBaseUrl = import.meta.env.PROD
-                ? "/api"
-                : import.meta.env.VITE_API_URL;
-
-            const response = await fetch(
-                `${apiBaseUrl}/users/sync`,
+            // ApiTokenProvider handles bearer token attachment
+            const response = await api.post<DatabaseUser>(
+                "/users/sync",
+                undefined,
                 {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
+                    timeout: 10000,
                 }
             );
 
-            if (!response.ok) {
-            throw new Error(`User sync failed: ${response.status}`);
+            if (response.data.auth0Id !== user.sub) {
+                throw new Error(
+                    "Database user does not match authenticated user"
+                );
             }
 
-            const data: DatabaseUser = await response.json();
+            setDbUser(response.data);
 
-            if (active) {
-            setDbUser(data);
-            }
+            console.log("[SYNC] User synchronized successfully", {
+                id: response.data.id,
+                role: response.data.role,
+            });
+
         } catch (err) {
-            if (active) {
-            setError(
-                err instanceof Error ? err.message : "Failed to sync user"
-            );
+            if (axios.isAxiosError(err)) {
+                console.error("[SYNC] Request failed", {
+                    status: err.response?.status,
+                    response: err.response?.data,
+                    message: err.message,
+                });
+
+                setError(
+                    err.response
+                        ? `User sync failed: ${err.response.status}`
+                        : err.message
+                );
+            } else {
+                console.error("[SYNC] Failed:", err);
+
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Failed to synchronize user"
+                );
             }
         } finally {
-            if (active) {
             setLoadingUser(false);
-            }
         }
-        }
-
-        syncUser();
-
-        return () => {
-        active = false;
-        };
     }, [
-        isAuthenticated,
         authLoading,
+        isAuthenticated,
         user?.sub,
-        getAccessTokenSilently,
     ]);
 
+    // Reset database state when authenticated identity changes
+    useEffect(() => {
+        setDbUser(null);
+        setError(null);
+    }, [isAuthenticated, user?.sub]);
+
+    // Only synchronize automatically when explicitly enabled
+    useEffect(() => {
+        if (autoSync && !authLoading && isAuthenticated) {
+            void syncUser();
+        }
+    }, [
+        autoSync,
+        authLoading,
+        isAuthenticated,
+        syncUser,
+    ]);
+
+    const isSynced =
+        !authLoading &&
+        isAuthenticated &&
+        !!user?.sub &&
+        dbUser !== null &&
+        dbUser.auth0Id === user.sub;
+
     return {
-        dbUser,
-        role: dbUser?.role ?? null,
+        user,
+        dbUser: isSynced ? dbUser : null,
+        role: isSynced ? dbUser?.role ?? null : null,
+
+        // Authentication state
         isAuthenticated,
         isLoading: authLoading || loadingUser,
+        authLoading,
+
+        // Database synchronization state
+        loadingUser,
+        isSynced,
         error,
+
+        // Manual synchronization
+        syncUser,
     };
 }
