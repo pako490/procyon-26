@@ -1,12 +1,13 @@
 import { useAuth0 } from "@auth0/auth0-react";
 import { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import api from "../api/axios";
 
 export type UserRole = "DESIGNER" | "EDITOR" | "REVIEWER";
 
 export type DatabaseUser = {
     id: number;
     email: string;
-    name: string | null;
     role: UserRole;
     auth0Id: string;
 };
@@ -16,23 +17,16 @@ export function useCurrentUser(autoSync = false) {
         user,
         isAuthenticated,
         isLoading: authLoading,
-        getAccessTokenSilently,
     } = useAuth0();
 
-    useEffect(() => {
-        console.log("[AUTH STATE]", {
-            isAuthenticated,
-            authLoading,
-            hasUser: !!user,
-        });
-    }, [isAuthenticated, authLoading, user]);
+    const [dbUser, setDbUser] =
+        useState<DatabaseUser | null>(null);
 
-    const [dbUser, setDbUser] = useState<DatabaseUser | null>(null);
     const [loadingUser, setLoadingUser] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const syncUser = useCallback(async () => {
-        // Do not communicate with AWS until Auth0 is ready
+        // Wait for Auth0 to authenticate the user
         if (authLoading || !isAuthenticated || !user?.sub) {
             return;
         }
@@ -41,83 +35,52 @@ export function useCurrentUser(autoSync = false) {
         setError(null);
 
         try {
-            console.log("[AUTH] Retrieving access token");
-
-            const token = await getAccessTokenSilently();
-
-            if (!token) {
-                throw new Error("Auth0 did not return an access token");
-            }
-
-            const parts = token.split(".");
-
-            if (parts.length === 3) {
-                const payload = JSON.parse(
-                    atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))
-                );
-
-                console.log("[TOKEN DETAILS]", {
-                    issuer: payload.iss,
-                    audience: payload.aud,
-                    hasSubject: !!payload.sub,
-                    scope: payload.scope,
-                    expires: new Date(payload.exp * 1000),
-                });
-            } else {
-                console.error("[TOKEN] Not a signed JWT");
-            }
-
-            console.log("[AUTH] Access token retrieved");
-
-            const baseURL = import.meta.env.PROD
-                ? "/api"
-                : import.meta.env.VITE_API_URL;
-
             console.log("[SYNC] Synchronizing database user");
 
-            const response = await fetch(
-                `${baseURL}/users/sync`,
+            // ApiTokenProvider handles bearer token attachment
+            const response = await api.post<DatabaseUser>(
+                "/users/sync",
+                undefined,
                 {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    signal: AbortSignal.timeout(10000),
+                    timeout: 10000,
                 }
             );
 
-            console.log("[SYNC] Response received", {
-                status: response.status,
-                statusText: response.statusText,
-                body: await response.clone().text(),
-            });
-
-            if (!response.ok) {
+            if (response.data.auth0Id !== user.sub) {
                 throw new Error(
-                    `User sync failed: ${response.status}`
+                    "Database user does not match authenticated user"
                 );
             }
 
-            const data: DatabaseUser = await response.json();
+            setDbUser(response.data);
 
-            console.log("[SYNC RESULT]", {
-                id: data.id,
-                role: data.role,
-                hasAuth0Id: !!data.auth0Id,
+            console.log("[SYNC] User synchronized successfully", {
+                id: response.data.id,
+                role: response.data.role,
             });
 
-            setDbUser(data);
-
-            console.log("[SYNC] User synchronized successfully");
-
         } catch (err) {
-            console.error("[SYNC] Failed:", err);
+            if (axios.isAxiosError(err)) {
+                console.error("[SYNC] Request failed", {
+                    status: err.response?.status,
+                    response: err.response?.data,
+                    message: err.message,
+                });
 
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to synchronize user"
-            );
+                setError(
+                    err.response
+                        ? `User sync failed: ${err.response.status}`
+                        : err.message
+                );
+            } else {
+                console.error("[SYNC] Failed:", err);
+
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Failed to synchronize user"
+                );
+            }
         } finally {
             setLoadingUser(false);
         }
@@ -125,10 +88,9 @@ export function useCurrentUser(autoSync = false) {
         authLoading,
         isAuthenticated,
         user?.sub,
-        getAccessTokenSilently,
     ]);
 
-    // Reset database state when the authenticated identity changes
+    // Reset database state when authenticated identity changes
     useEffect(() => {
         setDbUser(null);
         setError(null);
@@ -146,19 +108,26 @@ export function useCurrentUser(autoSync = false) {
         syncUser,
     ]);
 
+    const isSynced =
+        !authLoading &&
+        isAuthenticated &&
+        !!user?.sub &&
+        dbUser !== null &&
+        dbUser.auth0Id === user.sub;
+
     return {
         user,
-        dbUser,
-        role: dbUser?.role ?? null,
+        dbUser: isSynced ? dbUser : null,
+        role: isSynced ? dbUser?.role ?? null : null,
 
-        // Auth0 authentication state
+        // Authentication state
         isAuthenticated,
-        isLoading: authLoading,
+        isLoading: authLoading || loadingUser,
         authLoading,
 
         // Database synchronization state
         loadingUser,
-        isSynced: dbUser !== null && dbUser.auth0Id === user?.sub,
+        isSynced,
         error,
 
         // Manual synchronization

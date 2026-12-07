@@ -14,6 +14,9 @@ function HomePage() {
                     <Link to="/designer-login" className="login-button">
                         Log in as a Designer
                     </Link>
+                    <Link to="/reviewer-login" className="login-button">
+                        Log in as a Reviewer
+                    </Link>
                     <Link to="/register-user" className="login-button">
                         Register as a New User
                     </Link>

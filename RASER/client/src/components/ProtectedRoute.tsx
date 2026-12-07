@@ -1,8 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
-import {
-    useCurrentUser,
-    type UserRole,
-} from "../hooks/useCurrentUser";
+import { useUser } from "../hooks/useUser";
+import type { UserRole } from "../hooks/useCurrentUser";
 
 interface ProtectedRouteProps {
     allowedRoles?: UserRole[];
@@ -17,19 +15,19 @@ function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
         isSynced,
         error,
         syncUser,
-    } = useCurrentUser(true);
+    } = useUser();
 
     // Wait for Auth0 to finish initializing
     if (authLoading) {
         return <div>Authenticating...</div>;
     }
 
-    // Redirect unauthenticated users to the homepage
+    // Redirect unauthenticated users
     if (!isAuthenticated) {
         return <Navigate to="/" replace />;
     }
 
-    // Handle errors retrieving the database user
+    // Handle database synchronization errors
     if (error) {
         return (
             <div>
@@ -45,17 +43,17 @@ function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
         );
     }
 
-    // Wait for database synchronization to complete
+    // Wait for database synchronization
     if (loadingUser || !isSynced) {
         return <div>Retrieving user information...</div>;
     }
 
-    // Ensure the synchronized user has a database role
+    // Ensure the user has a database role
     if (!role) {
         return <div>User role not found.</div>;
     }
 
-    // Verify that the user's role is allowed
+    // Verify the user's role is allowed
     if (allowedRoles && !allowedRoles.includes(role)) {
         return (
             <div>
@@ -68,7 +66,7 @@ function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
         );
     }
 
-    // Render the matching nested route after authorization
+    // Render the authorized route
     return <Outlet />;
 }
 

@@ -5,12 +5,12 @@ const LoginButton = () => {
   return (
     <button 
       onClick={() => loginWithRedirect({
-                  authorizationParams: {
+          authorizationParams: {
             connection: "Username-Password-Authentication",
           },
           appState: {
             // redirects to login page again after signing in with Auth0 succeeds to streamline to syncing/linking page
-            returnTo: "/designer-login",
+            returnTo: "/auth-redirect",
           },
         })
       }

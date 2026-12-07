@@ -1,5 +1,5 @@
 import { Navigate } from "react-router-dom";
-import { useCurrentUser } from "../hooks/useCurrentUser";
+import { useUser } from "../hooks/useUser";
 
 export default function AuthRedirect() {
     const {
@@ -9,43 +9,46 @@ export default function AuthRedirect() {
         isSynced,
         role,
         error,
-    } = useCurrentUser(true);
+        syncUser,
+    } = useUser();
 
-    console.log("[AUTH REDIRECT]", {
-        isAuthenticated,
-        authLoading,
-        loadingUser,
-        isSynced,
-        role,
-        error,
-    });
-
-    // 1. Wait for Auth0 to initialize
+    // Wait for Auth0 to initialize
     if (authLoading) {
         return <div>Authenticating...</div>;
     }
 
-    // 2. Confirm the user is authenticated
+    // Confirm the user is authenticated
     if (!isAuthenticated) {
         return <Navigate to="/" replace />;
     }
 
-    // 3. Check for database synchronization errors
+    // Handle database synchronization errors
     if (error) {
-        return <div>User synchronization failed: {error}</div>;
+        return (
+            <div>
+                <p>User synchronization failed: {error}</p>
+
+                <button
+                    onClick={() => void syncUser()}
+                    disabled={loadingUser}
+                >
+                    {loadingUser ? "Synchronizing..." : "Retry"}
+                </button>
+            </div>
+        );
     }
 
-    // 4. Wait for the database user
+    // Wait for database synchronization
     if (loadingUser || !isSynced) {
         return <div>Retrieving user information...</div>;
     }
 
-    // 5. Only check the role after synchronization
+    // Verify the user has a role
     if (!role) {
         return <div>User role cannot be found.</div>;
     }
 
-    // 6. Redirect based on role
+    // Redirect based on the user's role
     switch (role) {
         case "DESIGNER":
             return <Navigate to="/your-rubrics" replace />;

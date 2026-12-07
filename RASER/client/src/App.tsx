@@ -11,7 +11,7 @@ import EditorLogin from "./pages/EditorLogin";
 import YourJournals from "./pages/YourJournals";
 import JournalDashboard from "./components/JournalDashboard";
 import ViewRubric from "./components/ViewRubric";
-
+import ReviewerLogin from "./pages/ReviewerLogin";
 import AuthRedirect from "./components/AuthRedirect";
 import Logout from "./pages/Logout";
 // import { useAuth0 } from "@auth0/auth0-react";
@@ -23,6 +23,7 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/designer-login" element={<DesignerLogin />} />
         <Route path="/editor-login" element={<EditorLogin />} />
+        <Route path="/reviewer-login" element={<ReviewerLogin/>} />
 
         {/* Redirect users to their respective dashboard after login */}
         <Route path="/auth-redirect" element={<AuthRedirect />} />
@@ -45,6 +46,9 @@ function App() {
             element={<JournalDashboard />}
           />
         </Route>
+
+        {/* Reviewer Protected Routes */}
+        {/* TODO: FILL THIS OUT  */}
 
         {/* Default Route */}
         <Route path="*" element={<Navigate to="/" replace />} />

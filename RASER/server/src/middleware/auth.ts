@@ -2,20 +2,29 @@ import { auth } from "express-oauth2-jwt-bearer";
 import type { Request, RequestHandler } from "express";
 import { prisma } from "../lib/prisma.js";
 
+//==== TYPES ====//
+
+export type UserRole = "DESIGNER" | "EDITOR" | "REVIEWER";
+
+export type AuthenticatedUser = {
+    id: number;
+    role: UserRole;
+};
+
 declare global {
     namespace Express {
         interface Request {
-            raserDesignerId?: number;
-            raserEditorId?: number;
             gatewayClaims?: Record<string, unknown> | null;
             verifiedClaims?: Record<string, unknown>;
+            raserUser?: AuthenticatedUser;
         }
     }
 }
 
+//==== ENVIRONMENT CONFIGURATION ====//
+
 const isLambda = Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
 
-// Local JWT verification
 const localAuth = isLambda
     ? null
     : auth({
@@ -24,11 +33,12 @@ const localAuth = isLambda
         tokenSigningAlg: "RS256",
     });
 
-// Authentication middleware
+//==== AUTHENTICATION ====//
+
 export const requireAuth: RequestHandler = (req, res, next) => {
     console.log("[AUTH] Environment:", isLambda ? "AWS" : "LOCAL");
 
-    // AWS authentication through API Gateway
+    // AWS authentication
     if (isLambda) {
         const claims = req.gatewayClaims;
 
@@ -49,7 +59,7 @@ export const requireAuth: RequestHandler = (req, res, next) => {
         return;
     }
 
-    // Local authentication through Auth0
+    // Local authentication
     if (!localAuth) {
         res.status(500).json({
             error: "Authentication middleware unavailable",
@@ -63,7 +73,16 @@ export const requireAuth: RequestHandler = (req, res, next) => {
             return next(err);
         }
 
-        req.verifiedClaims = req.auth?.payload;
+        const claims = req.auth?.payload;
+
+        if (!claims || typeof claims.sub !== "string" || !claims.sub) {
+            res.status(401).json({
+                error: "Invalid Auth0 identity",
+            });
+            return;
+        }
+
+        req.verifiedClaims = claims;
 
         console.log("[AUTH] Local authentication successful");
 
@@ -73,160 +92,131 @@ export const requireAuth: RequestHandler = (req, res, next) => {
 
 export const checkJwt = requireAuth;
 
-// Designer authorization
-export const requireDesigner: RequestHandler = async (
-    req,
-    res,
-    next
-) => {
-    const auth0Id = req.verifiedClaims?.sub;
+//==== ROLE AUTHORIZATION ====//
 
-    if (typeof auth0Id !== "string" || !auth0Id) {
-        res.status(401).json({
-            error: "Invalid Auth0 identity",
-        });
-        return;
-    }
+export function requireRole(
+    ...allowedRoles: UserRole[]
+): RequestHandler {
+    return async (req, res, next) => {
+        const auth0Id = req.verifiedClaims?.sub;
 
-    try {
-        const user = await prisma.user.findUnique({
-            where: { auth0Id },
-            select: {
-                id: true,
-                role: true,
-            },
-        });
-
-        if (!user || user.role !== "DESIGNER") {
-            res.status(403).json({
-                error: "Designer access required",
+        if (typeof auth0Id !== "string" || !auth0Id) {
+            res.status(401).json({
+                error: "Invalid Auth0 identity",
             });
             return;
         }
 
-        req.raserDesignerId = user.id;
+        try {
+            const user = await prisma.user.findUnique({
+                where: { auth0Id },
+                select: {
+                    id: true,
+                    role: true,
+                },
+            });
 
-        next();
-    } catch (error) {
-        console.error("Failed to verify designer access:", error);
+            if (!user) {
+                res.status(403).json({
+                    error: "User not registered",
+                });
+                return;
+            }
 
-        res.status(500).json({
-            error: "Failed to verify designer access",
-        });
-    }
-};
+            if (!allowedRoles.includes(user.role)) {
+                console.warn("[AUTH] Access denied", {
+                    userId: user.id,
+                    currentRole: user.role,
+                    allowedRoles,
+                });
 
-export const requireDesignerOrEditor: RequestHandler = async (req, res, next) => {
-    const auth0Id = req.auth?.payload.sub;
-    if (typeof auth0Id !== "string") {
-        res.status(401).json({ error: "Invalid Auth0 identity" });
-        return;
-    }
+                res.status(403).json({
+                    error: "Insufficient permissions",
+                });
+                return;
+            }
 
-    try {
-        const user = await prisma.user.findUnique({
-            where: { auth0Id },
-            select: { role: true },
-        });
+            req.raserUser = {
+                id: user.id,
+                role: user.role,
+            };
 
-        if (!user || (user.role !== "DESIGNER" && user.role !== "EDITOR")) {
-            res.status(403).json({ error: "Designer or editor access required" });
-            return;
+            console.log("[AUTH] Authorization successful", {
+                userId: user.id,
+                role: user.role,
+            });
+
+            next();
+
+        } catch (error) {
+            console.error("[AUTH] Failed to verify user access:", error);
+
+            res.status(500).json({
+                error: "Failed to verify user permissions",
+            });
         }
-
-        next();
-    } catch (error) {
-        console.error("Failed to verify rubric-view access:", error);
-        res.status(500).json({ error: "Failed to verify rubric-view access" });
-    }
-};
-
-export const requireDesignerOrEditor: RequestHandler = async (req, res, next) => {
-    const auth0Id = req.auth?.payload.sub;
-    if (typeof auth0Id !== "string") {
-        res.status(401).json({ error: "Invalid Auth0 identity" });
-        return;
-    }
-
-    try {
-        const user = await prisma.user.findUnique({
-            where: { auth0Id },
-            select: { role: true },
-        });
-
-        if (!user || (user.role !== "DESIGNER" && user.role !== "EDITOR")) {
-            res.status(403).json({ error: "Designer or editor access required" });
-            return;
-        }
-
-        next();
-    } catch (error) {
-        console.error("Failed to verify rubric-view access:", error);
-        res.status(500).json({ error: "Failed to verify rubric-view access" });
-    }
-};
-
-export function getDesignerId(req: Request): number {
-    // fail if a route tries to read the ID without requireDesigner
-    if (typeof req.raserDesignerId !== "number") {
-        throw new Error("Designer authorization middleware was not applied");
-    }
-
-    return req.raserDesignerId;
+    };
 }
 
-// verifies token's sub against a user row and requires the EDITOR role
-export const requireEditor: RequestHandler = async (req, res, next) => {
-    // requireAuth must run first; it populates req.auth from the verified token
-    const auth0Id = req.auth?.payload.sub;
-    if (typeof auth0Id !== "string") {
-        res.status(401).json({ error: "Invalid Auth0 identity" });
-        return;
-    }
+//==== USER HELPERS ====//
 
-    try {
-        const user = await prisma.user.findUnique({
-            where: { auth0Id },
-            select: { id: true, role: true },
-        });
-
-        if (!user || user.role !== "EDITOR") {
-            res.status(403).json({
-                error: "Editor access required",
-            });
-            return;
-        }
-
-        req.raserEditorId = user.id;
-
-        next();
-    } catch (error) {
-        console.error("Failed to verify editor access:", error);
-
-        res.status(500).json({
-            error: "Failed to verify editor access",
-        });
-    }
-};
-
-// Retrieve authenticated designer's database ID
-export function getDesignerId(req: Request): number {
-    if (typeof req.raserDesignerId !== "number") {
+export function getCurrentUser(req: Request): AuthenticatedUser {
+    if (!req.raserUser) {
         throw new Error(
-            "Designer authorization middleware was not applied"
+            "Role authorization middleware was not applied"
         );
     }
 
-    return req.raserDesignerId;
+    return req.raserUser;
 }
 
-// Retrieve authenticated editor's database ID
+export function getUserId(req: Request): number {
+    return getCurrentUser(req).id;
+}
+
+export function getUserRole(req: Request): UserRole {
+    return getCurrentUser(req).role;
+}
+
+//==== ROLE-SPECIFIC MIDDLEWARE ====//
+
+export const requireDesigner = requireRole("DESIGNER");
+export const requireEditor = requireRole("EDITOR");
+export const requireReviewer = requireRole("REVIEWER");
+
+export const requireDesignerOrEditor = requireRole(
+    "DESIGNER",
+    "EDITOR"
+);
+
+//==== ROLE-SPECIFIC ID HELPERS ====//
+
+export function getDesignerId(req: Request): number {
+    const user = getCurrentUser(req);
+
+    if (user.role !== "DESIGNER") {
+        throw new Error("Designer authorization required");
+    }
+
+    return user.id;
+}
+
 export function getEditorId(req: Request): number {
-    if (typeof req.raserEditorId !== "number") {
-        throw new Error(
-            "Editor authorization middleware was not applied"
-        );
+    const user = getCurrentUser(req);
+
+    if (user.role !== "EDITOR") {
+        throw new Error("Editor authorization required");
     }
 
-    return req.raserEditorId;
+    return user.id;
+}
+
+export function getReviewerId(req: Request): number {
+    const user = getCurrentUser(req);
+
+    if (user.role !== "REVIEWER") {
+        throw new Error("Reviewer authorization required");
+    }
+
+    return user.id;
 }
