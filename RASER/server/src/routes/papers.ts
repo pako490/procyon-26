@@ -390,4 +390,70 @@ router.post("/:id/withdraw", async (req, res) => {
     }
 });
 
+// Close paper once all reviews are complete (deletes the paper)
+router.post("/:id/close", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const editorId = getEditorId(req);
+
+    if (!Number.isInteger(paperId) || paperId <= 0) {
+        res.status(400).json({ error: "Invalid paper ID" });
+        return;
+    }
+
+    try {
+        const paper = await prisma.paper.findUnique({
+            where: { id: paperId },
+            include: {
+                issue: {
+                    include: {
+                        journal: { select: { assignedEditorId: true } },
+                    },
+                },
+            },
+        });
+
+        if (!paper) {
+            res.status(404).json({ error: "Paper not found" });
+            return;
+        }
+        if (paper.issue.journal.assignedEditorId !== editorId) {
+            res.status(403).json({ error: "Only the assigned editor can close this paper" });
+            return;
+        }
+        if (paper.status !== "IN_REVIEW") {
+            res.status(409).json({ error: "Only reviewed papers can be closed" });
+            return;
+        }
+
+        // check review completion and delete
+        const closed = await prisma.$transaction(async (tx) => {
+            const total = await tx.reviewAssignment.count({ where: { paperId } }); // num reviewers assigned
+            const incomplete = await tx.reviewAssignment.count({ 
+                where: { paperId, complete: false },
+            });
+            if (total === 0) return "no-reviews" as const;
+            if (incomplete > 0) return "incomplete" as const;
+
+            // TO DO after reviews are implemented: delete the submitted review rubrics also
+            await tx.reviewAssignment.deleteMany({ where: { paperId } });
+            await tx.paper.delete({ where: { id: paperId } });
+            return "closed" as const;
+        });
+
+        if (closed === "no-reviews") {
+            res.status(409).json({ error: "Can't close paper because no reviewers have been assigned" });
+            return;
+        }
+        if (closed === "incomplete") {
+            res.status(409).json({ error: "Can't close paper until all reviews are complete" });
+            return;
+        }
+
+        res.status(204).send();
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to close paper" });
+    }
+});
+
 export default router;

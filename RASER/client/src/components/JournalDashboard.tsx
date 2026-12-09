@@ -162,6 +162,12 @@ function JournalDashboard() {
         await fetchPapers(paper.issueId);
     };
 
+    const handlePaperClosed = async (paper: Paper) => {
+        setIssuesError(null);
+        setIssuesSuccess(`Closed paper "${paper.title}".`);
+        await fetchPapers(paper.issueId);
+    };
+
     const handleAddIssue = async (evt: React.FormEvent<HTMLFormElement>) => {
         evt.preventDefault();
         setIssuesError(null);
@@ -446,6 +452,7 @@ function JournalDashboard() {
                 <PaperModal
                     paper={selectedPaper}
                     onWithdrawn={(paper) => void handlePaperWithdrawn(paper)}
+                    onPaperClosed={(paper) => void handlePaperClosed(paper)}
                     onClose={() => setSelectedPaper(null)}
                 />
             )}
