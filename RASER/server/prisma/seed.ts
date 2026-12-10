@@ -98,6 +98,8 @@ async function main() {
 
 // Dev data for the reviewer view: a published rubric, a paper that uses it,
 // and a review assignment for the seeded reviewer. Safe to re-run.
+// This function is temporary while generateURL is pending - this block can be deleted
+// once the reviewer view is fully implemented and seeded data is no longer needed.
 async function seedReviewData() {
     const designer = await prisma.user.findUniqueOrThrow({ where: { email: "designer1234@raser.com" } });
     const editor = await prisma.user.findUniqueOrThrow({ where: { email: "editor@raser.com" } });
