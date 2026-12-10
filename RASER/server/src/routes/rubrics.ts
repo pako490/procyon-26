@@ -6,6 +6,7 @@ import {
     requireAuth,
 } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
+import { rubricWithSectionsInclude } from "../lib/rubric.js";
 
 const router = Router();
 
@@ -19,16 +20,7 @@ router.get("/view/:id", requireAuth, requireDesignerOrEditor, async (req, res) =
     try {
         const rubric = await prisma.rubric.findUnique({
             where: { id },
-            include: {
-                sections: {
-                    include: {
-                        questions: {
-                            orderBy: { id: "asc" },
-                        },
-                    },
-                    orderBy: { id: "asc" },
-                },
-            },
+            include: rubricWithSectionsInclude,
         });
 
         if (!rubric) {
