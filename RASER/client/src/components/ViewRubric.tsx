@@ -45,8 +45,18 @@ function formatPublishDate(value: string | null) {
     return date.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 }
 
-function ViewRubric() {
+// By default this shows the rubric from the URL (/your-rubrics/:rubricId/view) for
+// designers and editors. Other callers, like the reviewer view, can point it at a
+// different endpoint and return destination.
+interface ViewRubricProps {
+    fetchPath?: string;
+    returnPath?: string;
+    returnLabel?: string;
+}
+
+function ViewRubric({ fetchPath, returnPath, returnLabel = "Return to Rubrics" }: ViewRubricProps = {}) {
     const { rubricId } = useParams();
+    const rubricPath = fetchPath ?? `/rubrics/view/${rubricId}`;
     const navigate = useNavigate();
     const location = useLocation();
     const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
@@ -59,7 +69,7 @@ function ViewRubric() {
         let isCurrent = true;
         const loadRubric = async () => {
             try {
-                const response = await api.get<Rubric>(`/rubrics/view/${rubricId}`);
+                const response = await api.get<Rubric>(rubricPath);
                 if (!isCurrent) return;
                 
                 setRubric(response.data);
@@ -82,10 +92,10 @@ function ViewRubric() {
         return () => {
             isCurrent = false;
         };
-    }, [rubricId]);
+    }, [rubricPath]);
 
      function returnToRubrics() {
-        navigate(returnTo ?? "/your-rubrics");
+        navigate(returnPath ?? returnTo ?? "/your-rubrics");
     }
 
     if (loading) {
@@ -101,7 +111,7 @@ function ViewRubric() {
                     {loadError ?? "Rubric not found."}
                 </p>
                 <button type="button" onClick={returnToRubrics}>
-                    Return to Rubrics
+                    {returnLabel}
                 </button>
             </main>
         );
@@ -127,7 +137,7 @@ function ViewRubric() {
                 </div>
 
                 <button type="button" onClick={returnToRubrics}>
-                    Return to Rubrics
+                    {returnLabel}
                 </button>
             </header>
 
