@@ -46,6 +46,7 @@ model Rubric {
   assignedJournalIds  Int[]     @default([])
 
   sections Section[]
+  papers   Paper[]
 }
 
 model Journal {
@@ -73,23 +74,33 @@ model Paper {
   authors   String?
   status    PaperStatus @default(IN_REVIEW)
   issueId   Int
+  // Rubric reviewers use to score this paper (null until the editor picks one)
+  rubricId  Int?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
   issue             Issue              @relation(fields: [issueId], references: [id])
+  rubric            Rubric?            @relation(fields: [rubricId], references: [id])
   reviewAssignments ReviewAssignment[]
 }
 
 model ReviewAssignment {
-  id         Int      @id @default(autoincrement())
-  paperId    Int
-  reviewerId Int
-  deadline   DateTime?
-  complete   Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  id          Int       @id @default(autoincrement())
+  paperId     Int
+  reviewerId  Int
+  deadline    DateTime?
+  complete    Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
 
-  paper    Paper @relation(fields: [paperId], references: [id])
-  reviewer User  @relation(fields: [reviewerId], references: [id])
+  // Reviewer access: the editor emails the reviewer a unique URL (accessToken)
+  // plus a PIN. Only a hash of the PIN is stored. Null until access is issued.
+  accessToken String? @unique
+  pinHash     String?
+
+  paper    Paper    @relation(fields: [paperId], references: [id])
+  reviewer User     @relation(fields: [reviewerId], references: [id])
+  answers  Answer[]
 
   @@unique([paperId, reviewerId])
 }
@@ -114,7 +125,25 @@ model Question {
   rating5Description String @default("")
   assignedSectionId  Int
 
-  section Section @relation(fields: [assignedSectionId], references: [id])
+  section Section  @relation(fields: [assignedSectionId], references: [id])
+  answers Answer[]
+}
+
+// A reviewer's rating and explanation for one question of one review.
+// A blank question is simply a missing row.
+model Answer {
+  id           Int      @id @default(autoincrement())
+  assignmentId Int
+  questionId   Int
+  rating       Int
+  explanation  String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignment ReviewAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  question   Question         @relation(fields: [questionId], references: [id])
+
+  @@unique([assignmentId, questionId])
 }
 
 model RubricDesigner {

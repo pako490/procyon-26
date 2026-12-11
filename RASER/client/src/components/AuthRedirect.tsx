@@ -57,7 +57,7 @@ export default function AuthRedirect() {
             return <Navigate to="/your-journals" replace />;
 
         case "REVIEWER":
-            return <div>Reviewer dashboard</div>;
+            return <Navigate to="/reviewer/reviews" replace />;
 
         default:
             return <div>Invalid user role.</div>;

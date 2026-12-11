@@ -6,6 +6,7 @@ import userRoutes from "./routes/users.js";
 import journalRoutes from "./routes/journals.js"
 import issueRoutes from "./routes/issues.js";
 import paperRoutes from "./routes/papers.js";
+import reviewRoutes from "./routes/reviews.js";
 import { prisma } from "./lib/prisma.js";
 
 const app = express();
@@ -85,5 +86,6 @@ app.use("/api/users", userRoutes);
 app.use("/api/journals", journalRoutes)
 app.use("/api/issues", issueRoutes);
 app.use("/api/papers", paperRoutes);
+app.use("/api/reviews", reviewRoutes);
 
 export default app;
