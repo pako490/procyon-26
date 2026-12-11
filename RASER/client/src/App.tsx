@@ -12,6 +12,11 @@ import YourJournals from "./pages/YourJournals";
 import JournalDashboard from "./components/JournalDashboard";
 import ViewRubric from "./components/ViewRubric";
 import ReviewerLogin from "./pages/ReviewerLogin";
+import MyReviews from "./pages/MyReviews";
+import ReviewDashboard from "./components/ReviewDashboard";
+import ReviewSection from "./components/ReviewSection";
+import ReviewRubric from "./components/ReviewRubric";
+import ReviewResults from "./components/ReviewResults";
 import AuthRedirect from "./components/AuthRedirect";
 import Logout from "./pages/Logout";
 // import { useAuth0 } from "@auth0/auth0-react";
@@ -48,7 +53,16 @@ function App() {
         </Route>
 
         {/* Reviewer Protected Routes */}
-        {/* TODO: FILL THIS OUT  */}
+        <Route element={<ProtectedRoute allowedRoles={["REVIEWER"]} />}>
+          <Route path="/reviewer/reviews" element={<MyReviews />} />
+          <Route path="/reviewer/reviews/:assignmentId" element={<ReviewDashboard />} />
+          <Route
+            path="/reviewer/reviews/:assignmentId/sections/:sectionId"
+            element={<ReviewSection />}
+          />
+          <Route path="/reviewer/reviews/:assignmentId/rubric" element={<ReviewRubric />} />
+          <Route path="/reviewer/reviews/:assignmentId/results" element={<ReviewResults />} />
+        </Route>
 
         {/* Default Route */}
         <Route path="*" element={<Navigate to="/" replace />} />
