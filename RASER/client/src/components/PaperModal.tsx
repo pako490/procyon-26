@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 import ReviewerPanel, { type ReviewerAssignment } from "./ReviewerPanel";
 
@@ -20,6 +21,8 @@ interface PaperModalProps {
 }
 
 function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalProps) {
+    const navigate = useNavigate();
+    const { journalId } = useParams();
     const [withdrawing, setWithdrawing] = useState(false);
     const [closingPaper, setClosingPaper] = useState(false);
     const [error, setError] = useState("");
@@ -141,6 +144,9 @@ function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalPr
                                 reviewers={reviewers}
                                 onAssign={handleAssignReviewer}
                                 onUnassign={handleUnassignReviewer}
+                                onViewReview={(assignment) => navigate(
+                                    `/your-journals/${journalId}/papers/${paper.id}/reviews/${assignment.id}`,
+                                )}
                             />
                         )}
 

@@ -120,7 +120,7 @@ function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: Review
                     <tr>
                         <th scope="col">Assigned Reviewer</th>
                         <th scope="col">Deadline</th>
-                        <th scope="col">Complete</th>
+                        <th scope="col">Status</th>
                         <th scope="col">Review</th>
                         <th scope="col">Actions</th>
                     </tr>

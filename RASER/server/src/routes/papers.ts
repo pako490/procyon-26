@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getEditorId, requireAuth, requireEditor } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
+import { buildReviewResults } from "../lib/reviewResults.js";
 
 const router = Router();
 router.use(requireAuth, requireEditor);
@@ -387,6 +388,63 @@ router.post("/:id/withdraw", async (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Failed to withdraw paper" });
+    }
+});
+
+// read a completed review (editor only, and only once the reviewer has completed it)
+router.get("/:id/reviewers/:assignmentId/results", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const assignmentId = Number(req.params.assignmentId);
+    const editorId = getEditorId(req);
+
+    if (!Number.isInteger(paperId) || paperId <= 0) {
+        res.status(400).json({ error: "Invalid paper ID" });
+        return;
+    }
+
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+        res.status(400).json({ error: "Invalid reviewer assignment ID" });
+        return;
+    }
+
+    try {
+        const assignment = await prisma.reviewAssignment.findFirst({
+            where: { id: assignmentId, paperId },
+            include: {
+                reviewer: { select: { email: true } },
+                paper: {
+                    select: {
+                        title: true,
+                        rubricId: true,
+                        issue: {
+                            select: { journal: { select: { assignedEditorId: true } } },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!assignment) {
+            res.status(404).json({ error: "Review not found" });
+            return;
+        }
+        if (assignment.paper.issue.journal.assignedEditorId !== editorId) {
+            res.status(403).json({ error: "Only the assigned editor can see the review" });
+            return;
+        }
+        if (!assignment.complete) {
+            res.status(409).json({ error: "Can only see review once the reviewer has completed it" });
+            return;
+        }
+        if (assignment.paper.rubricId === null) {
+            res.status(409).json({ error: "No rubric has been assigned to this paper" });
+            return;
+        }
+
+        res.status(200).json(await buildReviewResults(assignment));
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to get review" });
     }
 });
 
