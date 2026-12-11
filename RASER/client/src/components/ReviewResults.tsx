@@ -38,7 +38,9 @@ function buildClipboardText(results: ReviewResultsData) {
 
 // Read-only summary of a completed review.
 function ReviewResults() {
-    const { assignmentId } = useParams();
+    // The editor reaches this page from a paper (paperId in the route); a reviewer from their own review
+    const { assignmentId, paperId, journalId } = useParams();
+    const isEditorView = paperId !== undefined;
     const navigate = useNavigate();
     const [results, setResults] = useState<ReviewResultsData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -51,7 +53,11 @@ function ReviewResults() {
 
         const loadResults = async () => {
             try {
-                const response = await api.get<ReviewResultsData>(`/reviews/${assignmentId}/results`);
+                const response = await api.get<ReviewResultsData>(
+                    isEditorView
+                        ? `/papers/${paperId}/reviewers/${assignmentId}/results`
+                        : `/reviews/${assignmentId}/results`,
+                );
                 if (!isCurrent) return;
 
                 setResults(response.data);
@@ -70,10 +76,12 @@ function ReviewResults() {
             isCurrent = false;
             window.clearTimeout(copyTimeout.current);
         };
-    }, [assignmentId]);
+    }, [assignmentId, paperId, isEditorView]);
 
     function returnToReview() {
-        navigate(`/reviewer/reviews/${assignmentId}`);
+        navigate(isEditorView
+            ? `/your-journals/${journalId}/dashboard`
+            : `/reviewer/reviews/${assignmentId}`);
     }
 
     async function copyToClipboard() {

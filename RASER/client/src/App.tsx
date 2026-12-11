@@ -50,6 +50,10 @@ function App() {
             path="/your-journals/:journalId/dashboard"
             element={<JournalDashboard />}
           />
+          <Route
+            path="/your-journals/:journalId/papers/:paperId/reviews/:assignmentId"
+            element={<ReviewResults />}
+          />
         </Route>
 
         {/* Reviewer Protected Routes */}

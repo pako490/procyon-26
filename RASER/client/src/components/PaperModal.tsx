@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 import ReviewerPanel, { type ReviewerAssignment } from "./ReviewerPanel";
 
@@ -15,11 +16,15 @@ export interface Paper {
 interface PaperModalProps {
     paper: Paper;
     onWithdrawn: (paper: Paper) => void;
+    onPaperClosed: (paper: Paper) => void;
     onClose: () => void;
 }
 
-function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
+function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalProps) {
+    const navigate = useNavigate();
+    const { journalId } = useParams();
     const [withdrawing, setWithdrawing] = useState(false);
+    const [closingPaper, setClosingPaper] = useState(false);
     const [error, setError] = useState("");
     const [reviewers, setReviewers] = useState<ReviewerAssignment[]>([]);
     const [reviewerCount, setReviewerCount] = useState(paper.reviewerCount);
@@ -27,6 +32,7 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
     const [reviewersError, setReviewersError] = useState("");
 
     const hasReviewers = reviewerCount > 0;
+    const canClose = paper.status === "IN_REVIEW" && reviewers.length > 0 && reviewers.every((reviewer) => reviewer.complete);
 
     // refetch assignments when this modal opens or switches to another paper
     useEffect(() => {
@@ -76,6 +82,24 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
         }
     }
 
+    async function handleClosePaper() {
+        setClosingPaper(true);
+        setError("");
+        
+        try {
+            await api.post(`/papers/${paper.id}/close`);
+            onPaperClosed(paper);
+            onClose();
+        } catch (closeError) {
+            console.error("Failed to close paper:", closeError);
+            const serverMessage = axios.isAxiosError(closeError)
+                ? closeError.response?.data?.error
+                : undefined;
+            setError(serverMessage ?? "Could not close this paper. Try again.");
+            setClosingPaper(false);
+        }
+    }
+
     // Update modal state in setReviewers after the request so the table changes without extra API call to refetch
     async function handleAssignReviewer(input: { email: string; deadline: string }) {
         const response = await api.post<ReviewerAssignment>(`/papers/${paper.id}/reviewers`, input);
@@ -120,6 +144,9 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
                                 reviewers={reviewers}
                                 onAssign={handleAssignReviewer}
                                 onUnassign={handleUnassignReviewer}
+                                onViewReview={(assignment) => navigate(
+                                    `/your-journals/${journalId}/papers/${paper.id}/reviews/${assignment.id}`,
+                                )}
                             />
                         )}
 
@@ -141,10 +168,17 @@ function PaperModal({ paper, onWithdrawn, onClose }: PaperModalProps) {
                     </button>
                     <button
                         type="button"
-                        disabled={withdrawing || loadingReviewers || hasReviewers}
+                        disabled={withdrawing || closingPaper || loadingReviewers || hasReviewers}
                         onClick={() => void handleWithdraw()}
                     >
                         {withdrawing ? "Withdrawing..." : "Withdraw"}
+                    </button>
+                    <button
+                        type="button"
+                        disabled={withdrawing || closingPaper || loadingReviewers || !canClose}
+                        onClick={() => void handleClosePaper()}
+                    >
+                        {closingPaper ? "Closing..." : "Close Paper"}
                     </button>
                 </div>
             </div>

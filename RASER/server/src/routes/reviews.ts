@@ -3,6 +3,7 @@ import type { Response } from "express";
 import { getReviewerId, requireAuth, requireReviewer } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { rubricWithSectionsInclude } from "../lib/rubric.js";
+import { buildReviewResults } from "../lib/reviewResults.js";
 
 const router = Router();
 router.use(requireAuth, requireReviewer);
@@ -364,35 +365,7 @@ router.get("/:assignmentId/results", async (req, res) => {
             return;
         }
 
-        const sections = await prisma.section.findMany({
-            where: { assignedRubricId: assignment.paper.rubricId! },
-            orderBy: { id: "asc" },
-            include: { questions: { orderBy: { id: "asc" } } },
-        });
-        const answers = await prisma.answer.findMany({
-            where: { assignmentId: assignment.id },
-        });
-        const answerByQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
-
-        res.status(200).json({
-            paperTitle: assignment.paper.title,
-            reviewerEmail: assignment.reviewer.email,
-            completedAt: assignment.completedAt,
-            sections: sections.map((section, sectionIndex) => ({
-                id: section.id,
-                heading: section.heading,
-                sectionNumber: sectionIndex + 1,
-                answers: section.questions.map((question, questionIndex) => {
-                    const answer = answerByQuestion.get(question.id);
-                    return {
-                        questionNumber: questionIndex + 1,
-                        question: question.question,
-                        rating: answer?.rating ?? null,
-                        explanation: answer?.explanation ?? "",
-                    };
-                }),
-            })),
-        });
+        res.status(200).json(await buildReviewResults(assignment));
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Failed to get review results" });
