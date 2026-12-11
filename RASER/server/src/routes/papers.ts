@@ -434,7 +434,8 @@ router.post("/:id/close", async (req, res) => {
             if (total === 0) return "no-reviews" as const;
             if (incomplete > 0) return "incomplete" as const;
 
-            // TO DO after reviews are implemented: delete the submitted review rubrics also
+            // delete the submitted reviews (answers), then the assignments, then the paper
+            await tx.answer.deleteMany({ where: { assignment: { paperId } } });
             await tx.reviewAssignment.deleteMany({ where: { paperId } });
             await tx.paper.delete({ where: { id: paperId } });
             return "closed" as const;
