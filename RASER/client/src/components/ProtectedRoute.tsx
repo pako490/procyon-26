@@ -1,4 +1,4 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation} from "react-router-dom";
 import { useUser } from "../hooks/useUser";
 import type { UserRole } from "../hooks/useCurrentUser";
 
@@ -7,6 +7,9 @@ interface ProtectedRouteProps {
 }
 
 function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
+
+    const location = useLocation();
+
     const {
         role,
         isAuthenticated,
@@ -17,15 +20,32 @@ function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
         syncUser,
     } = useUser();
 
+    
+
     // Wait for Auth0 to finish initializing
     if (authLoading) {
         return <div>Authenticating...</div>;
     }
 
-    // Redirect unauthenticated users
+    
     if (!isAuthenticated) {
-        return <Navigate to="/" replace />;
+    const isReviewInvitation =
+        /^\/reviewer\/access\/[A-Za-z0-9_-]{32}$/.test(
+            location.pathname
+        );
+
+    if (isReviewInvitation) {
+        return (
+            <Navigate
+                to="/reviewer-login"
+                state={{ returnTo: location.pathname }}
+                replace
+            />
+        );
     }
+    // Redirect unauthenticated users
+    return <Navigate to="/" replace />;
+}
 
     // Handle database synchronization errors
     if (error) {

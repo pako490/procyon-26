@@ -794,3 +794,22 @@ body { overflow-y: auto; }
 
 .review-results-section + .review-results-section { margin-top: 16px; }
 .review-results-section p { margin: 4px 0 0; overflow-wrap: anywhere; }
+
+
+
+/* ==== RUBRIC URL ==== */
+
+.rubric-url {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rubric-url a {
+  overflow-wrap: anywhere;
+}
+
+.rubric-url button {
+  white-space: nowrap;
+}

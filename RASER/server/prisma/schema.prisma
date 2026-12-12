@@ -97,6 +97,7 @@ model ReviewAssignment {
   // plus a PIN. Only a hash of the PIN is stored. Null until access is issued.
   accessToken String? @unique
   pinHash     String?
+  accessVerifiedAt DateTime?
 
   paper    Paper    @relation(fields: [paperId], references: [id])
   reviewer User     @relation(fields: [reviewerId], references: [id])

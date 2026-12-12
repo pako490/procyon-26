@@ -7,8 +7,96 @@ import {
 } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { rubricWithSectionsInclude } from "../lib/rubric.js";
+import { randomUUID } from "node:crypto";
 
 const router = Router();
+
+//==== GENERATE PUBLIC RUBRIC URL ====//
+
+function generateRubricURL(): string {
+    const frontendURL = process.env.FRONTEND_URL;
+
+    if (!frontendURL) {
+        throw new Error("FRONTEND_URL is not configured");
+    }
+
+    return new URL(
+        `/rubric/${randomUUID()}`,
+        frontendURL
+    ).toString();
+}
+
+//================ Get Public Rubric ================//
+
+router.get("/public/:token", async (req, res) => {
+    const { token } = req.params;
+
+    const validToken =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!validToken.test(token)) {
+        return res.status(400).json({
+            error: "Invalid rubric URL"
+        });
+    }
+
+    try {
+        const rubric = await prisma.rubric.findFirst({
+            where: {
+                sampleURL: {
+                    endsWith: `/rubric/${token}`,
+                },
+                publishDate: {
+                    not: null,
+                },
+            },
+            select: {
+                id: true,
+                title: true,
+                publishDate: true,
+                deprecationDate: true,
+                sampleURL: true,
+                lowQualThreshold: true,
+                highQualThreshold: true,
+                sections: {
+                    orderBy: { id: "asc" },
+                    select: {
+                        id: true,
+                        heading: true,
+                        questions: {
+                            orderBy: { id: "asc" },
+                            select: {
+                                id: true,
+                                question: true,
+                                criteria: true,
+                                rating1Description: true,
+                                rating2Description: true,
+                                rating3Description: true,
+                                rating4Description: true,
+                                rating5Description: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!rubric) {
+            return res.status(404).json({
+                error: "Published rubric not found"
+            });
+        }
+
+        return res.status(200).json(rubric);
+
+    } catch (error) {
+        console.error("Failed to retrieve public rubric:", error);
+
+        return res.status(500).json({
+            error: "Failed to retrieve public rubric"
+        });
+    }
+});
 
 router.get("/view/:id", requireAuth, requireDesignerOrEditor, async (req, res) => {
     const id = Number(req.params.id);
@@ -304,7 +392,8 @@ router.patch("/publish/:id", async(req, res) => {
         const rubric = await prisma.rubric.update({
             where: { id },
             data: {
-                publishDate: new Date() //automatically gets the current date
+                publishDate: new Date(), //automatically gets the current date
+                sampleURL: generateRubricURL(),
             }
         })
 
@@ -437,7 +526,7 @@ router.post("/duplicate/:id", async (req, res) => {
                 lowQualThreshold: source.lowQualThreshold,
                 highQualThreshold: source.highQualThreshold,
                 maxScoreComputed: source.maxScoreComputed,
-                sampleURL: source.sampleURL,
+                sampleURL: null,
                 sections: {
                     create: source.sections.map((section) => ({
                         heading: section.heading,

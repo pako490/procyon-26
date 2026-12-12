@@ -450,10 +450,18 @@ function JournalDashboard() {
 
             {selectedPaper && (
                 <PaperModal
-                    paper={selectedPaper}
-                    onWithdrawn={(paper) => void handlePaperWithdrawn(paper)}
-                    onPaperClosed={(paper) => void handlePaperClosed(paper)}
-                    onClose={() => setSelectedPaper(null)}
+                paper={selectedPaper}
+                rubrics={rubrics.filter(r => r.assignedToJournal)}
+                onRubricAssigned={(rubricId) => {
+                    setSelectedPaper(current =>
+                        current ? { ...current, rubricId } : current
+                    );
+        
+                    void fetchPapers(selectedPaper.issueId);
+                }}
+                onWithdrawn={(paper) => void handlePaperWithdrawn(paper)}
+                onPaperClosed={(paper) => void handlePaperClosed(paper)}
+                onClose={() => setSelectedPaper(null)}
                 />
             )}
         </main>

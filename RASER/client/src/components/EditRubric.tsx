@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 import QuestionModal from "./QuestionModal";
+import RubricURL from "./RubricURL";
 
 interface RubricQuestion {
     id: number;
@@ -29,6 +30,7 @@ interface Rubric {
     publishDate: string | null;
     sections: RubricSection[];
 }
+
 
 type editable = "title" | "lowQualThreshold" | "highQualThreshold";
 
@@ -237,7 +239,7 @@ function EditRubric() {
                         onBlur={(event) => saveField("title", event.target.value)}
                     />
                     <p><strong>Status:</strong> {rubric.publishDate ? "Published" : "Draft"}</p>
-                    <p><strong>URL:</strong> {rubric.sampleURL || "Implement URL here."}</p>
+                    <RubricURL key={rubric.sampleURL} url={rubric.sampleURL} published={Boolean(rubric.publishDate)} />
                 </div>
                 <div className="edit-rubric-thresholds">
                     <label htmlFor="low-threshold">Low Quality Threshold:</label>

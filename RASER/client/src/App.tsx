@@ -20,6 +20,8 @@ import ReviewResults from "./components/ReviewResults";
 import AuthRedirect from "./components/AuthRedirect";
 import Logout from "./pages/Logout";
 // import { useAuth0 } from "@auth0/auth0-react";
+import PublicRubric from "./pages/PublicRubric";
+import ReviewAccess from "./pages/ReviewAccess";
 
 function App() {
   return (
@@ -29,6 +31,7 @@ function App() {
         <Route path="/designer-login" element={<DesignerLogin />} />
         <Route path="/editor-login" element={<EditorLogin />} />
         <Route path="/reviewer-login" element={<ReviewerLogin/>} />
+        <Route path="/rubric/:token" element={<PublicRubric />} />
 
         {/* Redirect users to their respective dashboard after login */}
         <Route path="/auth-redirect" element={<AuthRedirect />} />
@@ -58,6 +61,7 @@ function App() {
 
         {/* Reviewer Protected Routes */}
         <Route element={<ProtectedRoute allowedRoles={["REVIEWER"]} />}>
+          <Route path="/reviewer/access/:accessToken" element={<ReviewAccess/>} />
           <Route path="/reviewer/reviews" element={<MyReviews />} />
           <Route path="/reviewer/reviews/:assignmentId" element={<ReviewDashboard />} />
           <Route
