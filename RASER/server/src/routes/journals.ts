@@ -251,4 +251,119 @@ router.delete("/:id/unassign-rubric/:rubricId", async (req, res) => {
     }
 });
 
+
+//==== WITHDRAW JOURNAL ====//
+
+router.delete("/:id/withdraw", async (req, res) => {
+    const journalId = Number(req.params.id);
+    const editorId = getEditorId(req);
+
+    if (!Number.isInteger(journalId) || journalId <= 0) {
+        return res.status(400).json({
+            error: "Invalid journal ID",
+        });
+    }
+
+    try {
+        const result = await prisma.$transaction(async (tx) => {
+            const journal = await tx.journal.findFirst({
+                where: {
+                    id: journalId,
+                    assignedEditorId: editorId,
+                },
+            });
+
+            if (!journal) {
+                return { status: "not-found" } as const;
+            }
+
+            const paperFilter = {
+                issue: { journalId },
+            };
+
+            const assignmentFilter = {
+                paper: paperFilter,
+            };
+
+            //==== CHECK ONGOING REVIEWS ====//
+
+            const ongoingReviews = await tx.reviewAssignment.count({
+                where: {
+                    ...assignmentFilter,
+                    complete: false,
+                },
+            });
+
+            if (ongoingReviews > 0) {
+                return {
+                    status: "ongoing-reviews",
+                    journalName: journal.name,
+                    ongoingReviews,
+                } as const;
+            }
+
+            //==== DELETE JOURNAL DEPENDENCIES ====//
+
+            await tx.answer.deleteMany({
+                where: {
+                    assignment: assignmentFilter,
+                },
+            });
+
+            await tx.reviewAssignment.deleteMany({
+                where: assignmentFilter,
+            });
+
+            await tx.paper.deleteMany({
+                where: paperFilter,
+            });
+
+            await tx.issue.deleteMany({
+                where: { journalId },
+            });
+
+            //==== UNASSIGN RUBRICS ====//
+
+            await tx.$executeRaw`
+                UPDATE "Rubric"
+                SET "assignedJournalIds" =
+                    array_remove("assignedJournalIds", ${journalId})
+                WHERE ${journalId} = ANY("assignedJournalIds")
+            `;
+
+            await tx.journal.delete({
+                where: { id: journalId },
+            });
+
+            return { status: "withdrawn" } as const;
+
+        }, {
+            isolationLevel: "Serializable",
+        });
+
+        //==== HANDLE RESPONSE ====//
+
+        if (result.status === "not-found") {
+            return res.status(404).json({
+                error: "Journal not found",
+            });
+        }
+
+        if (result.status === "ongoing-reviews") {
+            return res.status(409).json({
+                error: `Cannot withdraw "${result.journalName}" because it has ${result.ongoingReviews} ongoing ${result.ongoingReviews === 1 ? "review" : "reviews"}.`,
+            });
+        }
+
+        return res.status(204).send();
+
+    } catch (error) {
+        console.error("[WITHDRAW JOURNAL]", error);
+
+        return res.status(500).json({
+            error: "Failed to withdraw journal",
+        });
+    }
+});
+
 export default router;
