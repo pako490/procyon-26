@@ -17,9 +17,7 @@ function HomePage() {
                     <Link to="/reviewer-login" className="login-button">
                         Log in as a Reviewer
                     </Link>
-                    <Link to="/register-user" className="login-button">
-                        Register as a New User
-                    </Link>
+                    
                 </div>
             </section>
         </main>
