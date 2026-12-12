@@ -7,6 +7,8 @@ export interface ReviewAccess {
 
 export interface ReviewAccessVerification {
     assignmentId: number;
+    complete: boolean;
+    ready: boolean;
 }
 
 //==== GENERATE REVIEW ACCESS ====//
@@ -18,7 +20,13 @@ export async function generateReviewAccess(
         `/review-assignments/${assignmentId}/access`
     );
 
-    return response.data;
+    return {
+        url: new URL(
+            response.data.url,
+            window.location.origin
+        ).toString(),
+        pin: response.data.pin,
+    };
 }
 
 //==== VERIFY REVIEW ACCESS ====//
@@ -28,8 +36,11 @@ export async function verifyReviewAccess(
     pin: string
 ): Promise<ReviewAccessVerification> {
     const response = await api.post<ReviewAccessVerification>(
-        "/review-access/verify",
-        { accessToken, pin }
+        "/review-assignments/verify",
+        {
+            accessToken,
+            pin,
+        }
     );
 
     return response.data;

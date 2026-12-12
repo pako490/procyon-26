@@ -121,6 +121,7 @@ router.get("/:id/rubrics", async (req, res) => {
 });
 
 // Assign a published rubric to a journal
+//==== ASSIGN RUBRIC TO JOURNAL ====//
 router.post("/:id/assign-rubric/:rubricId", async (req, res) => {
     const journalId = Number(req.params.id);
     const rubricId = Number(req.params.rubricId);
@@ -130,6 +131,7 @@ router.post("/:id/assign-rubric/:rubricId", async (req, res) => {
         res.status(400).json({ error: "Invalid journal ID" });
         return;
     }
+
     if (!Number.isInteger(rubricId) || rubricId <= 0) {
         res.status(400).json({ error: "Invalid rubric ID" });
         return;
@@ -139,35 +141,70 @@ router.post("/:id/assign-rubric/:rubricId", async (req, res) => {
         const journal = await prisma.journal.findFirst({
             where: { id: journalId, assignedEditorId: editorId },
         });
+
         if (!journal) {
             res.status(404).json({ error: "Journal not found" });
             return;
         }
 
-        const rubric = await prisma.rubric.findUnique({ where: { id: rubricId } });
+        //==== RUBRIC VALIDATION ====//
+        const rubric = await prisma.rubric.findUnique({
+            where: { id: rubricId },
+            include: {
+                sections: {
+                    include: {
+                        questions: true,
+                    },
+                },
+            },
+        });
+
         if (!rubric) {
             res.status(404).json({ error: "Rubric not found" });
             return;
         }
+
         if (!rubric.publishDate) {
-            res.status(403).json({ error: "Only published rubrics can be assigned" });
+            res.status(403).json({
+                error: "Only published rubrics can be assigned",
+            });
             return;
         }
 
-        // append current journal id to the rubric's assignedJournalIds field
-        // to show that this rubric is now assigned to this journal
-        // rubrics might be used across multiple journals, so using an array and checking that it's not already assigned
+        const questionCount = rubric.sections.reduce(
+            (total, section) => total + section.questions.length,
+            0
+        );
+
+        if (questionCount === 0) {
+            res.status(400).json({
+                error: "Cannot assign a rubric with no questions",
+            });
+            return;
+        }
+
+        //==== ASSIGN RUBRIC ====//
         await prisma.$executeRaw`
             UPDATE "Rubric"
-            SET "assignedJournalIds" = array_append("assignedJournalIds", ${journalId})
+            SET "assignedJournalIds" = array_append(
+                "assignedJournalIds", ${journalId}
+            )
             WHERE "id" = ${rubricId}
               AND "publishDate" IS NOT NULL
               AND NOT (${journalId} = ANY("assignedJournalIds"))
         `;
-        res.status(200).json({ journalId, rubricId, assigned: true });
+
+        res.status(200).json({
+            journalId,
+            rubricId,
+            assigned: true,
+        });
+
     } catch (error) {
         console.error(error);
-        res.status(500).json({ error: "Failed to assign rubric to journal" });
+        res.status(500).json({
+            error: "Failed to assign rubric to journal",
+        });
     }
 });
 

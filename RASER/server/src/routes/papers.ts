@@ -515,4 +515,113 @@ router.post("/:id/close", async (req, res) => {
     }
 });
 
+//==== ASSIGN RUBRIC TO PAPER ====//
+
+router.patch("/:id/rubric", async (req, res) => {
+    const paperId = Number(req.params.id);
+    const { rubricId } = req.body;
+    const editorId = getEditorId(req);
+
+    if (
+        !Number.isInteger(paperId) || paperId <= 0 ||
+        !Number.isInteger(rubricId) || rubricId <= 0
+    ) {
+        return res.status(400).json({
+            error: "Invalid paper or rubric ID",
+        });
+    }
+
+    try {
+        const paper = await prisma.paper.findFirst({
+            where: {
+                id: paperId,
+                issue: {
+                    journal: {
+                        assignedEditorId: editorId,
+                    },
+                },
+            },
+            include: {
+                issue: true,
+            },
+        });
+
+        if (!paper) {
+            return res.status(404).json({
+                error: "Paper not found",
+            });
+        }
+
+        if (paper.status !== "IN_REVIEW") {
+            return res.status(409).json({
+                error: "Paper is no longer in review",
+            });
+        }
+
+        const rubric = await prisma.rubric.findFirst({
+            where: {
+                id: rubricId,
+                publishDate: { not: null },
+                assignedJournalIds: {
+                    has: paper.issue.journalId,
+                },
+            },
+        });
+
+        if (!rubric) {
+            return res.status(400).json({
+                error: "Rubric is not assigned to this journal",
+            });
+        }
+
+        if (paper.rubricId === rubricId) {
+            return res.status(200).json({
+                id: paperId,
+                rubricId,
+            });
+        }
+
+        const result = await prisma.paper.updateMany({
+            where: {
+                id: paperId,
+                rubricId: paper.rubricId,
+                status: "IN_REVIEW",
+                issue: {
+                    journal: {
+                        assignedEditorId: editorId,
+                    },
+                },
+                reviewAssignments: {
+                    none: {
+                        OR: [
+                            { complete: true },
+                            { accessVerifiedAt: { not: null } },
+                            { answers: { some: {} } },
+                        ],
+                    },
+                },
+            },
+            data: { rubricId },
+        });
+
+        if (result.count === 0) {
+            return res.status(409).json({
+                error: "Rubric cannot be changed after review activation",
+            });
+        }
+
+        return res.status(200).json({
+            id: paperId,
+            rubricId,
+        });
+
+    } catch (error) {
+        console.error("[ASSIGN PAPER RUBRIC]", error);
+
+        return res.status(500).json({
+            error: "Failed to assign rubric to paper",
+        });
+    }
+});
+
 export default router;

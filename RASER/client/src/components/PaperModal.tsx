@@ -3,6 +3,7 @@ import axios from "axios";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 import ReviewerPanel, { type ReviewerAssignment } from "./ReviewerPanel";
+import PaperRubricSelector from "./PaperRubricSelector";
 
 export interface Paper {
     id: number;
@@ -11,6 +12,7 @@ export interface Paper {
     status: "IN_REVIEW" | "WITHDRAWN";
     issueId: number;
     reviewerCount: number;
+    rubricId: number | null;
 }
 
 interface PaperModalProps {
@@ -18,9 +20,11 @@ interface PaperModalProps {
     onWithdrawn: (paper: Paper) => void;
     onPaperClosed: (paper: Paper) => void;
     onClose: () => void;
+    rubrics: { id: number; title: string }[];
+    onRubricAssigned: (rubricId: number) => void;
 }
 
-function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalProps) {
+function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose, onRubricAssigned, rubrics}: PaperModalProps) {
     const navigate = useNavigate();
     const { journalId } = useParams();
     const [withdrawing, setWithdrawing] = useState(false);
@@ -101,7 +105,7 @@ function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalPr
     }
 
     // Update modal state in setReviewers after the request so the table changes without extra API call to refetch
-    async function handleAssignReviewer(input: { email: string; deadline: string }) {
+    async function handleAssignReviewer(input: { email: string; deadline: string; }) {
         const response = await api.post<ReviewerAssignment>(`/papers/${paper.id}/reviewers`, input);
         setReviewers((current) => [...current, response.data]);
         setReviewerCount((current) => current + 1);
@@ -133,14 +137,26 @@ function PaperModal({ paper, onWithdrawn, onPaperClosed, onClose }: PaperModalPr
                 <p>
                     Status: <strong>{paper.status === "IN_REVIEW" ? "In review" : "Withdrawn"}</strong>
                 </p>
-                <p>Reviewers assigned: {paper.reviewerCount}</p>
+                <p>Reviewers assigned: {reviewerCount}</p>
+
+                {paper.status === "IN_REVIEW" && (
+                    <PaperRubricSelector
+                        paperId={paper.id}
+                        rubricId={paper.rubricId}
+                        rubrics={rubrics}
+                        onAssigned={onRubricAssigned}
+                    />
+                )}
 
                 {loadingReviewers
                     ? <p className="modal-hint">Loading reviewers...</p>
                     : reviewersError
-                        ? <p className="error-message" role="alert">{reviewersError}</p>
+                        ? <p className="error-message" role="alert">
+                            {reviewersError}
+                        </p>
                         : paper.status === "IN_REVIEW" && (
                             <ReviewerPanel
+                                rubricAssigned={paper.rubricId !== null}
                                 reviewers={reviewers}
                                 onAssign={handleAssignReviewer}
                                 onUnassign={handleUnassignReviewer}

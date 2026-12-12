@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useReviewAccess } from "../hooks/useReviewAcess";
+import { useReviewAccess } from "../hooks/useReviewAccess";
 
 interface GenerateReviewAccessProps {
     assignmentId: number;

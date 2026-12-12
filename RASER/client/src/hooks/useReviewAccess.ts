@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { generateReviewAccess, type ReviewAccess  } from "../api/reviewAccess";
+import axios from "axios";
+import {
+    generateReviewAccess,
+    type ReviewAccess
+} from "../api/reviewAccess";
 
 export function useReviewAccess() {
     const [credentials, setCredentials] =
@@ -17,11 +21,16 @@ export function useReviewAccess() {
 
         try {
             const result = await generateReviewAccess(assignmentId);
-
             setCredentials(result);
+
         } catch (error) {
-            console.error("Failed to generate review access:", error);
-            setError("Failed to generate review access.");
+            const message = axios.isAxiosError<{ error?: string }>(error)
+                ? error.response?.data?.error
+                : undefined;
+
+            console.error("[REVIEW ACCESS]", message ?? error);
+
+            setError(message ?? "Failed to generate review access.");
         } finally {
             setLoading(false);
         }
