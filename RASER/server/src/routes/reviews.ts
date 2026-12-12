@@ -18,26 +18,58 @@ function parseId(value: unknown): number | null {
 // Loads a review assignment that belongs to the signed-in reviewer
 // Responds with 400/404 and returns null when the request can't proceed
 // Someone else's assignment is reported as 404 so IDs can't be probed
-async function loadOwnedAssignment(req: Parameters<typeof getReviewerId>[0], res: Response) {
+//==== LOAD OWNED REVIEW ASSIGNMENT ====//
+
+async function loadOwnedAssignment(
+    req: Parameters<typeof getReviewerId>[0],
+    res: Response
+) {
     const assignmentId = parseId(req.params.assignmentId);
+
     if (!assignmentId) {
-        res.status(400).json({ error: "Invalid review ID" });
+        res.status(400).json({
+            error: "Invalid review ID",
+        });
         return null;
     }
 
     const assignment = await prisma.reviewAssignment.findFirst({
-        where: { id: assignmentId, reviewerId: getReviewerId(req) },
+        where: {
+            id: assignmentId,
+            reviewerId: getReviewerId(req),
+        },
         include: {
             paper: {
-                select: { id: true, title: true, authors: true, status: true, createdAt: true, rubricId: true },
+                select: {
+                    id: true,
+                    title: true,
+                    authors: true,
+                    status: true,
+                    createdAt: true,
+                    rubricId: true,
+                },
             },
-            reviewer: { select: { email: true } },
+            reviewer: {
+                select: { email: true },
+            },
         },
     });
+
     if (!assignment) {
-        res.status(404).json({ error: "Review not found" });
+        res.status(404).json({
+            error: "Review not found",
+        });
         return null;
     }
+
+    if (!assignment.accessVerifiedAt) {
+        res.status(403).json({
+            error: "Review access has not been verified",
+            code: "REVIEW_ACCESS_REQUIRED",
+        });
+        return null;
+    }
+
     return assignment;
 }
 
@@ -106,6 +138,7 @@ router.get("/", async (req, res) => {
             deadline: assignment.deadline,
             complete: assignment.complete,
             completedAt: assignment.completedAt,
+            accessVerified: assignment.accessVerifiedAt !== null,
             answered: assignment._count.answers,
             total: assignment.paper.rubricId === null
                 ? 0

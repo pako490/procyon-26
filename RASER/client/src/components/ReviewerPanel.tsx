@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import axios from "axios";
+import GenerateReviewAccess from "./GenerateReviewAccess";
 
 // These fields describe a paper-to-reviewer assignment, not the reviewer account.
 export interface ReviewerAssignment {
@@ -27,6 +28,8 @@ interface ReviewerPanelProps {
 
     // Opens a completed review when review viewing is implemented.
     onViewReview?: (assignment: ReviewerAssignment) => void;
+
+    rubricAssigned: boolean;
 }
 
 function formatDeadline(deadline: string | null) {
@@ -44,7 +47,7 @@ function getErrorMessage(error: unknown) {
     return "The request failed. Try again.";
 }
 
-function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: ReviewerPanelProps) {
+function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview, rubricAssigned }: ReviewerPanelProps) {
     const [updating, setUpdating] = useState(false);
     const [error, setError] = useState("");
     const canAssign = onAssign !== undefined;
@@ -89,6 +92,11 @@ function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: Review
     return (
         <section className="reviewer-panel" aria-label="Reviewers">
             <h3>Reviewers</h3>
+            {!rubricAssigned && (
+                <p className="modal-hint">
+                    Assign a rubric to this paper before reviewers can begin.
+                </p>
+            )}
             <form className="reviewer-form" onSubmit={(event) => void handleSubmit(event)}>
                 <label className="visually-hidden" htmlFor="reviewer-email">Reviewer email</label>
                 <input
@@ -122,6 +130,7 @@ function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: Review
                         <th scope="col">Deadline</th>
                         <th scope="col">Status</th>
                         <th scope="col">Review</th>
+                        <th scope="col">Rubric Access</th>
                         <th scope="col">Actions</th>
                     </tr>
                 </thead>
@@ -135,12 +144,17 @@ function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: Review
                                         <>
                                             {reviewer.reviewerName}
                                             <br />
-                                            <span className="modal-hint">{reviewer.reviewerEmail}</span>
+                                            <span className="modal-hint">
+                                                {reviewer.reviewerEmail}
+                                            </span>
                                         </>
                                     )}
                             </td>
+
                             <td>{formatDeadline(reviewer.deadline)}</td>
+
                             <td>{reviewer.complete ? "Complete" : "Pending"}</td>
+
                             <td>
                                 {reviewer.complete ? (
                                     <button
@@ -152,6 +166,16 @@ function ReviewerPanel({ reviewers, onAssign, onUnassign, onViewReview }: Review
                                     </button>
                                 ) : "—"}
                             </td>
+
+                            <td>
+                                {reviewer.complete ? "—" : (
+                                    <GenerateReviewAccess
+                                        assignmentId={reviewer.id}
+                                        disabled={updating}
+                                    />
+                                )}
+                            </td>
+
                             <td>
                                 <button
                                     type="button"

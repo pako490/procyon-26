@@ -1,6 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { withdrawJournal } from "../api/journal";
+import { getApiErrorMessage } from "../api/errorMessage";
 
 interface Journal {
     id: number;
@@ -16,6 +18,7 @@ const JournalTable = forwardRef<JournalTableRef>(function JournalTable(_props, r
     const [journals, setJournals] = useState<Journal[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
+    const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
 
     const refresh = useCallback(async (showLoading = true) => {
         if (showLoading) setLoading(true);
@@ -30,6 +33,27 @@ const JournalTable = forwardRef<JournalTableRef>(function JournalTable(_props, r
             setLoading(false);
         }
     }, []);
+
+    //==== WITHDRAW JOURNAL ====//
+
+    async function handleWithdraw(journal: Journal) {
+        setWithdrawingId(journal.id);
+        setError(null);
+    
+        try {
+            await withdrawJournal(journal.id);
+    
+            setJournals(current =>
+                current.filter(item => item.id !== journal.id)
+            );
+        } catch (error) {
+            setError(
+                getApiErrorMessage(error, "Failed to withdraw journal.")
+            );
+        } finally {
+            setWithdrawingId(null);
+        }
+    }
 
     useImperativeHandle(ref, () => ({ refresh: () => refresh() }), [refresh]);
 
@@ -58,8 +82,14 @@ const JournalTable = forwardRef<JournalTableRef>(function JournalTable(_props, r
                                 >
                                     Show Dashboard
                                 </button>
-                                <button type="button" disabled>
-                                    (Implement) Withdraw
+                                <button
+                                    type="button"
+                                    disabled={withdrawingId !== null}
+                                    onClick={() => void handleWithdraw(journal)}
+                                >
+                                    {withdrawingId === journal.id
+                                        ? "Withdrawing..."
+                                        : "Withdraw"}
                                 </button>
                             </td>
                         </tr>

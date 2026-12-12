@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import api from "../api/axios";
+import { getRubric } from "../api/rubric";
+import RubricURL from "./RubricURL";
 
 interface RubricQuestion {
     id: number;
@@ -52,9 +53,10 @@ interface ViewRubricProps {
     fetchPath?: string;
     returnPath?: string;
     returnLabel?: string;
+    isPublic?: boolean;
 }
 
-function ViewRubric({ fetchPath, returnPath, returnLabel = "Return to Rubrics" }: ViewRubricProps = {}) {
+function ViewRubric({ fetchPath, returnPath, returnLabel = "Return to Rubrics", isPublic = false, }: ViewRubricProps = {}) {
     const { rubricId } = useParams();
     const rubricPath = fetchPath ?? `/rubrics/view/${rubricId}`;
     const navigate = useNavigate();
@@ -65,36 +67,49 @@ function ViewRubric({ fetchPath, returnPath, returnLabel = "Return to Rubrics" }
     const [loadError, setLoadError] = useState<string | null>(null);
    
     // load published rubric using its ID
+    //==== LOAD RUBRIC ====//
+
     useEffect(() => {
-        let isCurrent = true;
-        const loadRubric = async () => {
-            try {
-                const response = await api.get<Rubric>(rubricPath);
-                if (!isCurrent) return;
-                
-                setRubric(response.data);
-                setLoadError(null);
-            } catch (error) {
-                console.error("Failed to load rubric:", error);
+    let isCurrent = true;
 
-                if (isCurrent) {
-                    setLoadError("Failed to load rubric.");
-                }
-            } finally {
-                if (isCurrent) {
-                    setLoading(false);
-                }
+    setLoading(true);
+    setLoadError(null);
+    setRubric(null);
+
+    const loadRubric = async () => {
+        try {
+            const data = await getRubric<Rubric>(
+                rubricPath,
+                isPublic
+            );
+
+            if (!isCurrent) return;
+
+            setRubric(data);
+            setLoadError(null);
+
+        } catch (error) {
+            console.error("Failed to load rubric:", error);
+
+            if (isCurrent) {
+                setLoadError("Failed to load rubric.");
             }
-        };
+        } finally {
+            if (isCurrent) {
+                setLoading(false);
+            }
+        }
+    };
 
-        void loadRubric();
+    void loadRubric();
 
-        return () => {
-            isCurrent = false;
-        };
-    }, [rubricPath]);
+    return () => {
+        isCurrent = false;
+    };
 
-     function returnToRubrics() {
+    }, [rubricPath, isPublic]);
+
+    function returnToRubrics() {
         navigate(returnPath ?? returnTo ?? "/your-rubrics");
     }
 
@@ -133,7 +148,7 @@ function ViewRubric({ fetchPath, returnPath, returnLabel = "Return to Rubrics" }
                 <div className="view-rubric-title">
                     <h2>{rubric.title}</h2>
                     <p><strong>Publish Date:</strong> {formatPublishDate(rubric.publishDate)}</p>
-                    <p><strong>URL:</strong> {rubric.sampleURL || "Implement URL here."}</p>
+                    <RubricURL key={rubric.sampleURL} url={rubric.sampleURL} />
                 </div>
 
                 <button type="button" onClick={returnToRubrics}>

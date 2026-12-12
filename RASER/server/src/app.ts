@@ -8,6 +8,8 @@ import issueRoutes from "./routes/issues.js";
 import paperRoutes from "./routes/papers.js";
 import reviewRoutes from "./routes/reviews.js";
 import { prisma } from "./lib/prisma.js";
+import publicRubricsRouter from "./routes/publicRubrics.js";
+import reviewAccessRouter from "./routes/reviewAccess.js";
 
 const app = express();
 
@@ -87,5 +89,7 @@ app.use("/api/journals", journalRoutes)
 app.use("/api/issues", issueRoutes);
 app.use("/api/papers", paperRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/rubrics/public", publicRubricsRouter);
+app.use("/api/review-assignments", reviewAccessRouter);
 
 export default app;

@@ -18,23 +18,55 @@ function formatCompletedDate(completedAt: string | null) {
     return new Date(completedAt).toLocaleDateString(undefined, { dateStyle: "short" });
 }
 
+const reviewStatuses = {
+    unverified: {
+        label: "Awaiting PIN verification",
+        action: "Open Review",
+        canOpen: false,
+    },
+    completed: {
+        label: "Completed",
+        action: "View Review",
+        canOpen: true,
+    },
+    withdrawn: {
+        label: "Paper withdrawn",
+        action: "Open Review",
+        canOpen: false,
+    },
+    notReady: {
+        label: "Not ready yet",
+        action: "Open Review",
+        canOpen: false,
+    },
+    inProgress: {
+        label: "In progress",
+        action: "Open Review",
+        canOpen: true,
+    },
+};
+
+
 // What the reviewer sees in the Status column and on the action button
 function getStatus(review: ReviewSummary) {
-    if (review.complete) {
-        return {
-            label: `Completed ${formatCompletedDate(review.completedAt)}`.trim(),
-            action: "View Review",
-            canOpen: true,
-        };
-    }
-    if (review.paperStatus === "WITHDRAWN") {
-        return { label: "Paper withdrawn", action: "Open Review", canOpen: false };
-    }
-    // no questions means the editor hasn't attached a rubric to the paper yet
-    if (review.total === 0) {
-        return { label: "Not ready yet", action: "Open Review", canOpen: false };
-    }
-    return { label: "In progress", action: "Open Review", canOpen: true };
+    const conditions = {
+        unverified: !review.accessVerified,
+        completed: review.complete,
+        withdrawn: review.paperStatus === "WITHDRAWN",
+        notReady: review.total === 0,
+        inProgress: true,
+    };
+
+    const status = (
+        Object.keys(conditions) as (keyof typeof conditions)[]
+    ).find(key => conditions[key]) ?? "inProgress";
+
+    return {
+        ...reviewStatuses[status],
+        label: status === "completed"
+            ? `Completed ${formatCompletedDate(review.completedAt)}`.trim()
+            : reviewStatuses[status].label,
+    };
 }
 
 function ReviewsTable() {

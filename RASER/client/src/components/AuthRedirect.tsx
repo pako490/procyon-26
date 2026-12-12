@@ -1,7 +1,10 @@
-import { Navigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import { useUser } from "../hooks/useUser";
 
 export default function AuthRedirect() {
+    const location = useLocation();
+
     const {
         isAuthenticated,
         authLoading,
@@ -12,17 +15,46 @@ export default function AuthRedirect() {
         syncUser,
     } = useUser();
 
-    // Wait for Auth0 to initialize
+    const returnTo = (
+        location.state as { returnTo?: string } | null
+    )?.returnTo ?? sessionStorage.getItem("reviewReturnTo");
+
+    const validReviewPath =
+        typeof returnTo === "string" &&
+        /^\/reviewer\/access\/[A-Za-z0-9_-]{32}$/.test(returnTo);
+
+    //==== CLEAR INVITATION AFTER SYNCHRONIZATION ====//
+
+    useEffect(() => {
+        if (
+            isAuthenticated &&
+            isSynced &&
+            !authLoading &&
+            !loadingUser &&
+            !error &&
+            role
+        ) {
+            sessionStorage.removeItem("reviewReturnTo");
+        }
+    }, [
+        isAuthenticated,
+        isSynced,
+        authLoading,
+        loadingUser,
+        error,
+        role,
+    ]);
+
+    //==== AUTHENTICATION CHECKS ====//
+
     if (authLoading) {
         return <div>Authenticating...</div>;
     }
 
-    // Confirm the user is authenticated
     if (!isAuthenticated) {
         return <Navigate to="/" replace />;
     }
 
-    // Handle database synchronization errors
     if (error) {
         return (
             <div>
@@ -38,17 +70,16 @@ export default function AuthRedirect() {
         );
     }
 
-    // Wait for database synchronization
     if (loadingUser || !isSynced) {
         return <div>Retrieving user information...</div>;
     }
 
-    // Verify the user has a role
     if (!role) {
         return <div>User role cannot be found.</div>;
     }
 
-    // Redirect based on the user's role
+    //==== ROLE REDIRECTION ====//
+
     switch (role) {
         case "DESIGNER":
             return <Navigate to="/your-rubrics" replace />;
@@ -57,7 +88,12 @@ export default function AuthRedirect() {
             return <Navigate to="/your-journals" replace />;
 
         case "REVIEWER":
-            return <Navigate to="/reviewer/reviews" replace />;
+            return (
+                <Navigate
+                    to={validReviewPath ? returnTo! : "/reviewer/reviews"}
+                    replace
+                />
+            );
 
         default:
             return <div>Invalid user role.</div>;

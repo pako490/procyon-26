@@ -11,6 +11,7 @@ export interface ReviewSummary {
     completedAt: string | null;
     answered: number;
     total: number;
+    accessVerified: boolean;
 }
 
 // Progress for one rubric section on the review dashboard
