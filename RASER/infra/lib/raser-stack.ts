@@ -20,6 +20,7 @@ interface RaserStackProps extends cdk.StackProps {
   auth0DomainSecretName: string;
   auth0AudienceSecretName: string; 
   auth0IssuerBaseUrlSecretName: string;
+  frontendUrlSecretName: string;
 }
 
 export class RaserStack extends cdk.Stack {
@@ -69,6 +70,11 @@ export class RaserStack extends cdk.Stack {
       "Auth0IssuerBaseUrlSecret",
       props.auth0IssuerBaseUrlSecretName,
     );
+    const frontendUrlSecret = secretsmanager.Secret.fromSecretNameV2(
+      this,
+      "FrontendUrlSecret",
+      props.frontendUrlSecretName
+    );
     const authorizer = new HttpJwtAuthorizer(
       "Auth0Authorizer",
       auth0IssuerBaseUrlSecret.secretValue.unsafeUnwrap(),
@@ -99,6 +105,7 @@ export class RaserStack extends cdk.Stack {
         AUTH0_AUDIENCE: auth0AudienceSecret.secretValue.unsafeUnwrap(),
         AUTH0_ISSUER_BASE_URL: auth0IssuerBaseUrlSecret.secretValue.unsafeUnwrap(),
         DATABASE_URL: databaseSecret.secretValue.unsafeUnwrap(),
+        FRONTEND_URL: frontendUrlSecret.secretValueFromJson("FRONTEND_URL").unsafeUnwrap(),
         CORS_ORIGIN: "*",
       },
       bundling: {

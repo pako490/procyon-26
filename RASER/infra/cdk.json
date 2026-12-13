@@ -7,6 +7,7 @@
     "databaseSecretName": "raser/prod/database-url",
     "auth0DomainSecretName": "raser/auth/domain",
     "auth0AudienceSecretName": "raser/auth/audience",
-    "auth0IssuerBaseUrlSecretName": "raser/auth/issuerBaseUrl"
+    "auth0IssuerBaseUrlSecretName": "raser/auth/issuerBaseUrl",
+    "frontendUrlSecretName": "raser/auth/frontendurl"
   }
 }
